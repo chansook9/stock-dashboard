@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 SITE = os.environ.get("SITE_URL", "")   # 이전 자료를 읽을 주소
-BARS = 300                              # 종목마다 보낼 거래일 수
+BARS = 480                              # 종목마다 보낼 거래일 수
 DIVIDEND_ETF = ["SCHD", "DGRO"]         # 1차·2차 매수 기준을 확인할 ETF
 INSIDER_DAYS = 45                       # 최근 며칠의 내부자 공시를 볼지
 # SEC 회사 번호. 종목을 추가하면 sec.gov 에서 회사를 찾아 번호를 적음 (실행할 때 종목과 맞는지 확인함)
