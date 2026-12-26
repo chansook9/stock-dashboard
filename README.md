@@ -8,6 +8,10 @@
 |---|---|
 | 신호 기준 숫자, 화면 | `index.html` (맨 위 `설정`) |
 | 종목 | `tickers.txt` (내부자 공시도 보려면 `collect.py` 의 `CIK` 에 회사 번호 추가) |
+| 시험판 화면 | `beta/` (차트 `chart.js`, 지표 계산 `calc.js`, 나머지 `app.js`) |
+| 이전 화면 백업 | `backup/` |
 | 수집 시간 | `.github/workflows/update.yml` |
 
 이 저장소는 누구나 볼 수 있습니다. 보유 수량, 매수가, 계좌번호, 비밀번호, API 키를 넣지 마세요.
+
+차트: KLineChart 10.1.1 (Apache-2.0, `vendor/klinecharts-LICENSE.txt`)

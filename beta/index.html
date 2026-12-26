@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>미국 주식 신호판 (시험판)</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 12l4-5 3 3 5-7' fill='none' stroke='%23ff6b6b' stroke-width='2'/></svg>">
+<script>
+/* ===== 여기 숫자만 바꾸면 기준이 바뀝니다 ===== */
+const 설정 = {
+  짧은평균: 5,            // 5일 이동평균
+  긴평균: 20,             // 20일 이동평균
+  거래량배수: 2,          // 최근 20일 평균 거래량의 몇 배면 '급증'인지
+  거래량평균일수: 20,
+  확인주기_초: 60,        // 새 자료가 있는지 확인하는 간격
+  장중지연_분: 40,        // 장중에 자료가 이보다 오래되면 '지연' 경고
+  마감후지연_일: 4,       // 장이 닫힌 동안(주말·연휴) 이보다 오래되면 '지연' 경고
+  신호기간_일: 60,        // 신호 목록에 보여줄 최근 기간
+  강조시간_초: 2,
+  // 1차·2차 매수 기준 (알림 프로그램과 같은 숫자)
+  VIX_1차: 30, VIX_2차: 35, 배당률위치: 80, 고점대비하락: 10, 시장폭: 20,
+  // 단타 보고서
+  왕복비용: 0.3,          // 사고팔 때 드는 비용 % (수수료와 가격 차이를 합친 가정)
+  최대보유일: 5,
+  한번손실한도: 1,        // 한 번 틀렸을 때 잃어도 되는 단타 자금의 %
+  // 연금저축 (만 원, %)
+  연금_해마다: 600, 연금_SP500비중: 70, 연금_햇수: 10, 연금_시작연도: 2026
+};
+/* ============================================ */
+</script>
+<style>
+:root{color-scheme:dark;--bg:#0b0e13;--panel:#141922;--panel2:#1b222d;--line:#2a323f;--ink:#f2f4f7;--sub:#a5afbd;--up:#ff6b6b;--down:#5aa9ff;--warn:#fbb315;--ok:#53c556;--flash:#4a3a10}
+:root[data-theme=light]{color-scheme:light;--bg:#f3f5f8;--panel:#fff;--panel2:#f0f2f6;--line:#d5dae2;--ink:#191d24;--sub:#56606e;--warn:#8a5a00;--ok:#0b7a2b;--flash:#ffe9b0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+#report h3{font-size:16px;margin:18px 0 6px}
+#report ul{margin:0;padding-left:18px;font-size:14px}
+#report li{margin:6px 0}
+#report td,#report th{padding:6px 4px;font-size:13px}
+.badge{display:inline-block;border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:6px 10px;font-weight:700}
+h1{font-size:22px;margin:0}
+h2{font-size:18px;margin:0 0 10px}
+button,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.between{justify-content:space-between}
+.sub{color:var(--sub);font-size:14px}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}.ok{color:var(--ok)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}
+#notice{border:1px solid var(--warn);border-radius:8px;padding:8px 12px;margin-top:10px;color:var(--warn)}
+#notice[hidden]{display:none}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:12px 0}
+.card{display:block;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+.card[aria-pressed=true]{border-color:var(--ink);font-weight:400}
+.card[hidden]{display:none}
+.card span{display:block}
+.card .t{font-weight:700;font-size:17px}
+.card .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .p{font-size:28px;font-weight:700;line-height:1.25}
+.card .c{font-size:17px;font-weight:700}
+.card .s{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.flash{animation:flash .5s ease-in-out infinite alternate;border-color:var(--warn)!important}
+@keyframes flash{to{background:var(--flash)}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none;background:var(--flash)}}
+.key{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+#feed{list-style:none;margin:0;padding:0;max-height:560px;overflow:auto}
+#feed li{padding:10px 4px;border-bottom:1px solid var(--line)}
+#feed b{font-size:16px}
+#feed a,footer a{color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:500}
+.wrap td{white-space:normal}
+summary{cursor:pointer;padding:10px 0}
+header,#app,footer{max-width:1640px;margin:auto;padding:0 16px}
+header{padding-top:16px}
+#app{display:grid;grid-template-columns:76px minmax(0,1fr) 390px;grid-template-areas:"rail chart side" ". more side";gap:16px;align-items:start;margin-top:16px}
+#rail{grid-area:rail}#chartPanel{grid-area:chart}#right{grid-area:side;min-width:0}#more{grid-area:more;min-width:0}
+#app .panel{margin:0 0 16px;min-width:0}#rail.panel{padding:8px 6px;text-align:center}
+#rail button{width:100%;padding:6px 2px;margin-top:6px;font-size:13px}button:disabled{opacity:.55;cursor:not-allowed}
+button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+#ohlc{display:flex;flex-wrap:nowrap;gap:0 14px;font-size:15px;white-space:nowrap;margin-top:10px;min-height:24px}#ohlc i{font-style:normal;color:var(--sub)}
+#wrap{position:relative;margin-top:4px}#kline{height:560px;width:100%}
+#chartMsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:var(--panel);z-index:5}#chartMsg[hidden]{display:none}
+#limit:empty,#sigNote:empty{display:none}#limit,#sigNote{margin:8px 0 0;font-size:14px}
+#tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}#tabs button{white-space:nowrap;flex:1;padding:8px 10px}#tabs button[aria-selected=true]{border-color:var(--ink);font-weight:700}
+#tabs .m{display:none}#side>[data-tab]{display:none}#side>[data-tab].on{display:block}
+#feed{max-height:none}
+@media (min-width:1181px){#feed{max-height:860px}}
+@media (max-width:1180px){#app{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart" "side" "more";gap:0}#rail{display:none}#tabs .m{display:block}#more>[data-tab]{display:none}#more>[data-tab].on{display:block}}
+@media (max-width:520px){#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card{padding:10px}.card .p{font-size:22px}.card .c{font-size:15px}header,#app,footer{padding-left:8px;padding-right:8px}.panel{padding:10px}#ohlc{font-size:13px;gap:0;justify-content:space-between;letter-spacing:-.3px}#indis{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}button.small{padding:5px 8px;min-height:40px}h1{font-size:18px}header{padding-top:10px}header .row{gap:4px 10px}header select,header button{font-size:13px;padding:4px 6px;min-height:40px}#stamp,#checked{font-size:13px}#zoomIn,#zoomOut{display:none}#chartPanel>.row{flex-wrap:nowrap}#pick{max-width:110px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row between">
+    <h1>미국 주식 신호판 <span class="sub">시험판</span></h1>
+    <div class="row" style="gap:6px">
+      <select id="theme" aria-label="화면 밝기"><option value="dark">어두운 화면</option><option value="light">밝은 화면</option></select>
+      <select id="colors" aria-label="상승과 하락 색"><option value="kr">상승 빨강 (국내)</option><option value="us">상승 초록 (미국)</option></select>
+      <button id="sound" aria-pressed="false">소리 꺼짐</button>
+    </div>
+  </div>
+  <div class="row sub" style="margin-top:6px"><span id="conn">● 연결 중</span><span id="market"></span><span id="stamp">자료 시각 –</span><span id="checked">마지막 확인 –</span></div>
+  <div class="warn" style="margin-top:4px;font-size:14px">신호는 참고용이며 투자 권유가 아님</div>
+  <div id="notice" role="alert" hidden></div>
+</header>
+<div id="app">
+  <nav class="panel" id="rail" aria-label="그리기 도구"><span class="sub" style="font-size:13px">그리기<br>준비 중</span>
+    <button disabled title="2단계에서 추가합니다">추세선</button><button disabled title="2단계에서 추가합니다">수평선</button><button disabled title="2단계에서 추가합니다">수직선</button><button disabled title="2단계에서 추가합니다">채널</button><button disabled title="2단계에서 추가합니다">피보<br>나치</button><button disabled title="2단계에서 추가합니다">브러시</button><button disabled title="2단계에서 추가합니다">메모</button></nav>
+  <section class="panel" id="chartPanel">
+    <div class="row between" style="gap:8px"><label class="row" style="gap:8px"><b>종목</b><select id="pick" aria-label="종목"></select></label>
+      <div class="bar" style="margin:0"><span class="bar" id="periods" style="margin:0"></span><button class="small" id="zoomOut" aria-label="축소">－</button><button class="small" id="zoomIn" aria-label="확대">＋</button><button class="small" id="latest">최신</button></div></div>
+    <div class="bar" id="ranges"></div>
+    <div class="bar" id="indis"></div>
+    <p id="limit" class="warn" role="status"></p>
+    <div id="ohlc"></div>
+    <div id="wrap"><div id="kline" tabindex="0" role="img" aria-label="캔들 차트. 좌우 화살표로 날짜별 가격을 볼 수 있습니다."></div><div id="chartMsg">불러오는 중입니다.</div></div>
+    <p id="sigNote" class="sub"></p>
+    <div id="dataNote" class="sub" style="margin-top:6px">마지막 자료: 확인 중</div>
+    <details><summary>최근 20개 봉을 표로 보기</summary><div class="scroll"><table id="table"></table></div></details>
+  </section>
+  <div id="right">
+    <div id="tabs" role="tablist"><button class="m" role="tab" data-go="stocks">종목</button><button role="tab" data-go="feed">신호</button><button role="tab" data-go="report">단타 보고서</button><button role="tab" data-go="order">모의주문</button><button class="m" role="tab" data-go="rules">매수 기준</button><button class="m" role="tab" data-go="pension">연금저축</button></div>
+    <div id="side">
+      <section class="panel" data-tab="feed"><h2>신호 목록</h2>
+        <div class="row"><label>종목 <select id="fTicker"><option value="">전체</option></select></label><label>신호 <select id="fType"><option value="">전체</option></select></label></div>
+        <p class="sub" id="feedNote" style="margin:8px 0 6px"></p><ul id="feed"></ul></section>
+      <section class="panel" id="report" data-tab="report">
+  <h2>단타 보고서</h2>
+  <p class="sub" id="repDate" style="margin:0 0 10px">–</p>
+  <div class="badge">실제 돈은 쉬기, 모의로만 관찰</div>
+  <p class="sub" style="margin:8px 0 0">시험한 단타 규칙 중 비용을 빼고도 꾸준히 이긴 것이 없습니다.</p>
+  <h3>1. 시장 위험도</h3><ul id="repMood"></ul>
+  <h3>2. 모의 관찰 후보</h3><ul id="repPick"></ul>
+  <p class="sub" id="repHow"></p>
+  <h3>3. 규칙 성적 (한 번 거래당 평균)</h3>
+  <table id="repRules"></table>
+  <p class="sub">앞의 두 칸은 2022~2026년 고정 시험, 마지막 칸은 최근 약 1년을 매번 새로 계산한 값입니다. 모두 왕복 비용 <span id="repCost"></span>를 뺐습니다. 관심 종목은 이미 많이 오른 회사가 많아 실제보다 좋게 나옵니다.</p>
+  <h3>4. 많이 떨어진 종목과 이유</h3><ul id="repFall"></ul>
+  <p class="sub">시장 몫은 평소 SPY와 함께 움직인 정도로 나눈 추정입니다. 뉴스 원인은 아직 분석하지 않습니다.</p>
+  <h3>5. 문제와 개선할 점</h3><ul id="repFix"></ul>
+</section>
+      <section class="panel" data-tab="order"><h2>모의주문</h2><p>모의투자는 4단계에서 추가합니다. 실제 주문 기능은 넣지 않습니다.</p></section>
+    </div>
+  </div>
+  <div id="more">
+    <section class="panel" data-tab="stocks"><div class="row between"><h2 style="margin:0">종목</h2><label>이 신호가 있는 종목만 <select id="sType"><option value="">전체</option></select></label></div><div id="cards"></div></section>
+      <section class="panel" data-tab="rules">
+    <h2>1차·2차 매수 기준</h2>
+    <div class="scroll"><table id="rules"></table></div>
+    <p class="sub" style="margin:10px 0 0" id="ruleText"></p>
+  </section>
+      <section class="panel" data-tab="rules">
+    <h2>수급·공시 자료 상태</h2>
+    <div><table class="wrap">
+      <tr><th>항목</th><th style="text-align:left">상태</th></tr>
+      <tr><td>대량 체결 (1억 원 이상)</td><td style="text-align:left">데이터 없음: 체결 한 건씩의 자료가 없음</td></tr>
+      <tr><td>외국인·기관 순매수</td><td style="text-align:left">데이터 없음: 미국 주식은 매일 공개되지 않음</td></tr>
+      <tr><td>내부자 공시 (Form 4)</td><td style="text-align:left" id="insiderState">–</td></tr>
+    </table></div>
+  </section>
+      <section class="panel" data-tab="pension">
+    <h2>연금저축: 해마다 <span id="penAmount"></span>을 어디에 넣을까</h2>
+    <div class="scroll"><table id="penList"></table></div>
+    <h3 style="font-size:16px;margin:18px 0 6px">연도별 계획</h3>
+    <div class="scroll"><table id="penPlan"></table></div>
+    <p class="sub">예상 금액은 해마다 연말에 넣고 연 4% 또는 7%씩 오른다고 <b>가정</b>한 계산이며 약속된 수익이 아닙니다. 세금 환급은 총급여 5,500만 원 이하 16.5%, 초과 13.2% 기준이고, 낸 세금보다 많이 돌려받을 수는 없습니다. 연금 외 방식으로 찾으면 세금을 물 수 있어 오래 둘 돈만 넣습니다.</p>
+    <details><summary>과거에 해마다 600만 원씩 넣었다면 (2012~2026)</summary>
+      <div class="scroll"><table id="penPast"></table></div>
+      <p class="sub">SPY·SCHD·QQQ에 해마다 연초에 넣은 것으로 원화로 바꿔 계산했습니다(배당 재투자, 세금과 국내 ETF 비용 제외). 괄호는 그해 수익률, 2026년은 12월 24일까지입니다. 2012년 이후는 미국 주식과 달러가 많이 오른 기간이라 앞으로도 같다고 볼 수 없습니다.</p></details>
+  </section>
+  </div>
+</div>
+<footer class="sub" style="padding-bottom:32px">
+  <p><b>5일·20일선 신호는 추세 참고용입니다.</b> 최근 5년 19개 종목에서 신호 뒤 20거래일 평균 수익은 매수 +1.6%, 매도 +2.0%, 아무 날이나 +1.9%였습니다. 신호대로 사고판 쪽이 더 낫지 않았습니다. (2026-12-26 계산)</p>
+  <p>시세: Yahoo Finance 비공식 자료로, 지연되거나 틀릴 수 있습니다. 약 15분마다 모으지만 GitHub 사정으로 늦어질 수 있습니다. 공시: 미국 SEC. 등락률은 전 거래일 종가 대비이며 배당은 반영하지 않습니다.</p>
+</footer>
+<div id="live" aria-live="polite" style="position:absolute;left:-9999px"></div>
+<script src="../vendor/klinecharts-10.1.1.min.js"></script>
+<script src="calc.js"></script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

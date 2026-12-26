@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 SITE = os.environ.get("SITE_URL", "")   # 이전 자료를 읽을 주소
+START = {"SYM": "2022-06-08", "OUST": "2021-03-12"}   # 합병 상장 전 가격은 쓰지 않음
 BARS = 480                              # 종목마다 보낼 거래일 수
 DIVIDEND_ETF = ["SCHD", "DGRO"]         # 1차·2차 매수 기준을 확인할 ETF
 INSIDER_DAYS = 45                       # 최근 며칠의 내부자 공시를 볼지
@@ -74,6 +75,25 @@ def previous():
     except Exception as e:
         print(f"이전 자료 없음: {e!r}")
         return {}
+
+
+def write(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def write_history(name, d):
+    """종목별 최대 10년 일봉. 이번에 받지 못하면 이전에 올린 파일을 그대로 씀"""
+    try:
+        if d:
+            value = {"time": d["meta"]["regularMarketTime"], "stale": False,
+                     "bars": [b for b in d["bars"] if b[0] >= START.get(name, "")]}
+        else:
+            value = {**json.loads(get(f"{SITE}/hist/{name}.json?t={NOW}")), "stale": True}
+        write(f"site/hist/{name}.json", value)
+    except Exception as e:
+        print(f"[실패] {name} 과거 자료: {e!r}")
 
 
 def yield_now(d):
@@ -152,7 +172,7 @@ def main():
         tickers = [x.strip().upper() for x in f if x.strip() and not x.startswith("#")]
     old = previous()
     with ThreadPoolExecutor(5) as pool:
-        got = dict(zip(tickers, pool.map(lambda t: yahoo(t, "10y" if t in DIVIDEND_ETF else "2y"), tickers)))
+        got = dict(zip(tickers, pool.map(lambda t: yahoo(t, "10y"), tickers)))
     if not any(got.values()):
         raise SystemExit("시세를 하나도 받지 못했습니다. 화면에는 이전 자료가 그대로 남습니다.")
 
@@ -177,6 +197,7 @@ def main():
     done = [b[0] for b in ref["bars"] if b[0] < today or NOW >= period["end"]][-1]    # 마감된 마지막 거래일
 
     vix = yahoo("^VIX", "1mo")
+    fx = yahoo("KRW=X", "10y")
     wide = old.get("breadth")
     if not wide or wide["date"] != done:
         wide = breadth(done) or wide
@@ -185,15 +206,19 @@ def main():
                                            "lastDone": done},
             "tickers": out, "breadth": wide, "etf": etf,
             "vix": {"value": round(vix["bars"][-1][4], 2), "time": vix["meta"]["regularMarketTime"]} if vix else None,
+            "fx": {"value": fx["bars"][-1][4], "time": fx["meta"]["regularMarketTime"]} if fx else old.get("fx"),
             "insider": all_insiders(companies, old.get("insider", {}))}
 
     shutil.rmtree("site", ignore_errors=True)
     os.makedirs("site")
     shutil.copy("index.html", "site/index.html")
-    with open("site/data.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    with open("site/status.json", "w", encoding="utf-8") as f:
-        json.dump({"generatedAt": NOW}, f)
+    for folder in ("beta", "vendor", "backup"):
+        if os.path.isdir(folder):
+            shutil.copytree(folder, f"site/{folder}")
+    for name, d in [*got.items(), ("KRW", fx)]:
+        write_history(name, d)
+    write("site/data.json", data)
+    write("site/status.json", {"generatedAt": NOW})
 
     if not is_open and vix and wide and wide["date"] == done and vix["bars"][-1][0] == done:
         save_log({"date": done, "vix": data["vix"]["value"], "breadth": wide["value"],
