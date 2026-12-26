@@ -1,0 +1,208 @@
+"""시세와 내부자 공시를 모아 site/data.json 을 만듭니다. 신호 계산은 index.html 이 합니다.
+
+- 시세: Yahoo Finance (비공식 자료, 지연될 수 있음)
+- 내부자 공시: 미국 증권거래위원회(SEC) Form 4 제출 목록 (매수·매도 구분 없음)
+- 받지 못한 자료는 지어내지 않고, 이전 자료를 '이전 자료(stale)'로 표시하거나 비워 둡니다.
+"""
+import csv
+import datetime as dt
+import json
+import os
+import shutil
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from zoneinfo import ZoneInfo
+
+SITE = os.environ.get("SITE_URL", "")   # 이전 자료를 읽을 주소
+BARS = 300                              # 종목마다 보낼 거래일 수
+DIVIDEND_ETF = ["SCHD", "DGRO"]         # 1차·2차 매수 기준을 확인할 ETF
+INSIDER_DAYS = 45                       # 최근 며칠의 내부자 공시를 볼지
+# SEC 회사 번호. 종목을 추가하면 sec.gov 에서 회사를 찾아 번호를 적음 (실행할 때 종목과 맞는지 확인함)
+CIK = {"AAPL": 320193, "MSFT": 789019, "NVDA": 1045810, "AMZN": 1018724, "GOOGL": 1652044, "META": 1326801,
+       "TSLA": 1318605, "AVGO": 1730168, "AMD": 2488, "NFLX": 1065280, "COST": 909832, "JPM": 19617,
+       "LLY": 59478, "SYM": 1837240, "OUST": 1816581}
+LOG = os.path.join("history", "market.csv")
+NY = ZoneInfo("America/New_York")
+# 시장 폭(200일선 위 비율)을 계산할 대형주 40개
+LARGE = ("XOM CVX JNJ PG KO PEP WMT MCD HD LOW JPM BAC WFC AXP GS MRK PFE LLY ABT UNH MMM CAT HON GE BA UNP "
+         "IBM MSFT AAPL INTC CSCO TXN DUK SO NEE T VZ DIS NKE F").split()
+NOW = int(time.time())
+
+
+def get(url, agent="Mozilla/5.0", tries=3):
+    for n in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": agent})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.read()
+        except Exception as e:
+            if n == tries - 1 or (isinstance(e, urllib.error.HTTPError) and e.code == 404):
+                raise
+            time.sleep(2 * (n + 1))
+
+
+def yahoo(symbol, period="2y"):
+    """일봉과 현재 정보. 받지 못하면 None"""
+    url = (f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
+           f"?range={period}&interval=1d&events=div")
+    try:
+        r = json.loads(get(url))["chart"]["result"][0]
+        q, bars = r["indicators"]["quote"][0], {}
+        for i, s in enumerate(r["timestamp"]):
+            row = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
+            if None not in row[:4]:
+                day = dt.datetime.fromtimestamp(s, NY).date().isoformat()
+                bars[day] = [day, *(round(x, 4) for x in row[:4]), int(row[4] or 0)]
+        if not bars:
+            raise ValueError("빈 자료")
+        divs = {dt.datetime.fromtimestamp(d["date"], NY).date().isoformat(): d["amount"]
+                for d in r.get("events", {}).get("dividends", {}).values()}
+        return {"meta": r["meta"], "bars": [bars[d] for d in sorted(bars)], "divs": divs}
+    except Exception as e:
+        print(f"[실패] {symbol}: {e!r}")
+        return None
+
+
+def previous():
+    if not SITE:
+        return {}
+    try:
+        return json.loads(get(f"{SITE}/data.json?t={NOW}"))
+    except Exception as e:
+        print(f"이전 자료 없음: {e!r}")
+        return {}
+
+
+def yield_now(d):
+    """최근 4번 배당 기준 배당률(%)과 최근 5년 중 위치(높을수록 쌈)"""
+    paid, last_paid, out = [], None, []
+    for i, b in enumerate(d["bars"]):
+        if b[0] in d["divs"]:
+            paid.append(d["divs"][b[0]])
+            last_paid = i
+        out.append(sum(paid[-4:]) / b[4] * 100 if len(paid) >= 4 else None)
+    if last_paid is None or len(out) - 1 - last_paid > 80 or out[-1] is None:
+        return None
+    w = [x for x in out[-1260:] if x is not None]
+    if len(w) < 1000:
+        return None
+    return {"yield": round(out[-1], 3), "rank": round(sum(x < out[-1] for x in w) / len(w) * 100, 1)}
+
+
+def breadth(day):
+    """day 종가 기준으로 200일 평균 위에 있는 대형주 비율"""
+    with ThreadPoolExecutor(6) as pool:
+        got = [d for d in pool.map(yahoo, LARGE) if d]
+    above = []
+    for d in got:
+        c = [b[4] for b in d["bars"] if b[0] <= day][-200:]
+        if len(c) == 200:
+            above.append(c[-1] > sum(c) / 200)
+    if len(above) < 30:
+        return None
+    return {"value": round(sum(above) / len(above) * 100, 1), "count": len(above), "date": day}
+
+
+def insider(ticker, cik, old):
+    """내부자 지분 변동 공시(Form 4)가 제출된 날짜와 건수. 매수·매도 구분은 이 목록에 없음"""
+    try:
+        time.sleep(0.5)     # 동시 3개 → 초당 6회 이하 (SEC 제한은 초당 10회)
+        r = json.loads(get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", agent="stock-dashboard/1.0"))
+        if ticker not in r["tickers"]:
+            raise ValueError(f"회사 번호 {cik} 가 {ticker} 와 다름: {r['tickers']}")
+        since = (dt.date.today() - dt.timedelta(days=INSIDER_DAYS)).isoformat()
+        x, days = r["filings"]["recent"], {}
+        for form, acc, doc, day in zip(x["form"], x["accessionNumber"], x["primaryDocument"], x["filingDate"]):
+            if form == "4" and day >= since:
+                url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/{doc}"
+                days.setdefault(day, {"date": day, "count": 0, "url": url})["count"] += 1
+        return {"ok": True, "checkedAt": NOW, "filings": list(days.values())}
+    except Exception as e:
+        print(f"[실패] {ticker} 내부자 공시: {e!r}")
+        return {**(old or {"filings": [], "checkedAt": None}), "ok": False}
+
+
+def all_insiders(companies, old):
+    known = [t for t in companies if t in CIK]
+    with ThreadPoolExecutor(3) as pool:
+        got = dict(zip(known, pool.map(lambda t: insider(t, CIK[t], old.get(t)), known)))
+    return got      # 회사 번호가 없는 종목은 화면에 "데이터 없음"으로 표시됨
+
+
+def save_log(row):
+    """하루에 한 줄씩 시장 상태를 남김 (나중에 분석할 때 사용)"""
+    rows = []
+    if os.path.exists(LOG):
+        with open(LOG, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+    if any(r["date"] == row["date"] for r in rows):
+        return
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(LOG, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(row))
+        w.writeheader()
+        w.writerows([*rows, row])
+
+
+def main():
+    with open("tickers.txt", encoding="utf-8") as f:
+        tickers = [x.strip().upper() for x in f if x.strip() and not x.startswith("#")]
+    old = previous()
+    with ThreadPoolExecutor(5) as pool:
+        got = dict(zip(tickers, pool.map(lambda t: yahoo(t, "10y" if t in DIVIDEND_ETF else "2y"), tickers)))
+    if not any(got.values()):
+        raise SystemExit("시세를 하나도 받지 못했습니다. 화면에는 이전 자료가 그대로 남습니다.")
+
+    out, companies = {}, []
+    for t in tickers:
+        d = got[t]
+        if d:
+            m = d["meta"]
+            out[t] = {"name": m.get("shortName") or t, "type": m.get("instrumentType"),
+                      "time": m["regularMarketTime"], "stale": False, "bars": d["bars"][-BARS:]}
+        elif t in old.get("tickers", {}):
+            out[t] = {**old["tickers"][t], "stale": True}
+        else:
+            out[t] = None
+        if out[t] and out[t]["type"] == "EQUITY":
+            companies.append(t)
+
+    ref = next(d for d in [got.get("SPY"), *got.values()] if d)
+    period = ref["meta"]["currentTradingPeriod"]["regular"]
+    is_open = period["start"] <= NOW < period["end"]
+    today = dt.datetime.fromtimestamp(NOW, NY).date().isoformat()
+    done = [b[0] for b in ref["bars"] if b[0] < today or NOW >= period["end"]][-1]    # 마감된 마지막 거래일
+
+    vix = yahoo("^VIX", "1mo")
+    wide = old.get("breadth")
+    if not wide or wide["date"] != done:
+        wide = breadth(done) or wide
+    etf = {t: (yield_now(got[t]) if got.get(t) else None) for t in DIVIDEND_ETF}
+    data = {"generatedAt": NOW, "market": {"open": is_open, "start": period["start"], "end": period["end"],
+                                           "lastDone": done},
+            "tickers": out, "breadth": wide, "etf": etf,
+            "vix": {"value": round(vix["bars"][-1][4], 2), "time": vix["meta"]["regularMarketTime"]} if vix else None,
+            "insider": all_insiders(companies, old.get("insider", {}))}
+
+    shutil.rmtree("site", ignore_errors=True)
+    os.makedirs("site")
+    shutil.copy("index.html", "site/index.html")
+    with open("site/data.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    with open("site/status.json", "w", encoding="utf-8") as f:
+        json.dump({"generatedAt": NOW}, f)
+
+    if not is_open and vix and wide and wide["date"] == done and vix["bars"][-1][0] == done:
+        save_log({"date": done, "vix": data["vix"]["value"], "breadth": wide["value"],
+                  **{f"{t}_{k}": (etf[t] or {}).get(k, "") for t in DIVIDEND_ETF for k in ("yield", "rank")}})
+
+    filings = sum(f["count"] for x in data["insider"].values() for f in x["filings"])
+    print(f"시세 {sum(1 for d in got.values() if d)}/{len(tickers)}, 마감일 {done}, 장중 {is_open}, "
+          f"VIX {data['vix']}, 시장 폭 {wide}, 배당 {etf}, 내부자 공시 {filings}건")
+
+
+if __name__ == "__main__":
+    main()

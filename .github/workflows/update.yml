@@ -1,0 +1,47 @@
+name: 화면 자료 갱신
+
+on:
+  schedule:
+    - cron: "7,22,37,52 13-21 * * 1-5"   # 미국장 시간(한국 밤~새벽)에 15분마다
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["history/**", "README.md"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: 자료 모으기
+        run: python3 collect.py
+        env:
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - name: 화면에 올리기
+        id: deploy
+        uses: actions/deploy-pages@v5
+      - name: 하루 한 줄 기록 저장
+        run: |
+          git add history 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "시장 기록 추가"
+          git pull --rebase
+          git push
