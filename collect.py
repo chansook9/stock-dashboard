@@ -9,6 +9,7 @@ import datetime as dt
 import json
 import os
 import shutil
+import statistics
 import time
 import urllib.error
 import urllib.parse
@@ -178,6 +179,85 @@ def yield_now(d):
     return {"yield": round(out[-1], 3), "rank": round(sum(x < out[-1] for x in w) / len(w) * 100, 1)}
 
 
+def dividend_facts(d):
+    """배당 화면에 쓸 숫자. 1년치 배당은 달력 연도가 아니라 '마지막 지급에서 거슬러 350일'로 묶음
+    (배당락일이 연말을 넘나들어 한 해에 3번이나 5번 잡히는 것을 막음)"""
+    day = dt.date.fromisoformat
+    bars, paid = d["bars"], sorted(d["divs"].items())
+    if len(paid) < 3:
+        return None
+    first, last = day(paid[0][0]), day(paid[-1][0])
+    gap = statistics.median((day(b[0]) - day(a[0])).days for a, b in zip(paid[-13:], paid[-12:]))
+
+    def year(end):
+        """end 까지의 1년치 지급. 자료가 1년이 안 되면 None"""
+        if (end - first).days < 350 - gap * 1.3:
+            return None
+        return [x for x in paid if 0 <= (end - day(x[0])).days < 350]
+
+    sums, end = [], last
+    while (got := year(end)):
+        sums.append(round(sum(a for _, a in got), 4))
+        before = [day(x[0]) for x in paid if day(x[0]) < day(got[0][0])]
+        if not before:
+            break
+        end = before[-1]
+    if not sums:
+        return None
+    # 날마다의 배당률 → 최근 5년 중 지금 위치 (높을수록 평소보다 배당률이 높음)
+    at = {k: (sum(a for _, a in w) if (w := year(day(k))) else None) for k, _ in paid}
+    now, rates = None, []
+    for b in bars:
+        now = at.get(b[0], now)
+        rates.append(now / b[4] * 100 if now else None)
+    price, w = bars[-1][4], [x for x in rates[-1260:] if x]
+    rate = sums[0] / price * 100
+    # 배당을 다시 투자한 수익과 가장 크게 떨어진 폭 (최대 5년)
+    part = bars[-1261:]
+    total, top, dd = 1.0, 1.0, 0.0
+    for a, b in zip(part, part[1:]):
+        total *= (b[4] + d["divs"].get(b[0], 0)) / a[4]
+        top = max(top, total)
+        dd = min(dd, total / top - 1)
+    years = (day(part[-1][0]) - day(part[0][0])).days / 365.25
+    return {"day": bars[-1][0], "price": price, "yield": round(rate, 2),
+            "rank": round(sum(x < rate for x in w) / len(w) * 100) if len(w) >= 750 else None,
+            "high": round((price / max(b[2] for b in bars[-252:]) - 1) * 100, 1),
+            "sums": sums, "paid": [[k, round(a, 4)] for k, a in year(last)], "gap": gap, "years": round(years, 1),
+            "total": round((total ** (1 / years) - 1) * 100, 1) if years >= 1 else None, "dd": round(dd * 100, 1)}
+
+
+def dividends(done):
+    """배당 후보 목록. 마감일마다 한 번만 받고, 못 받은 종목은 이전 자료를 '이전 자료(stale)'로 남김"""
+    with open("dividends.txt", encoding="utf-8") as f:
+        kinds = dict(x.split() for x in f if x.strip() and not x.startswith("#"))
+    try:
+        old = json.loads(get(f"{SITE}/dividends.json?t={NOW}")) if SITE else {}
+    except Exception:
+        old = {}
+    items = old.get("items", {})
+    need = [t for t in kinds if old.get("day") != done or t not in items or items[t].get("stale")]
+
+    def one(t):
+        d = yahoo(t, "10y")
+        try:
+            if d:
+                d["bars"] = [b for b in d["bars"] if b[0] <= done]
+                d["divs"] = {k: a for k, a in d["divs"].items() if k <= done}
+                x = dividend_facts(d)
+                if x:
+                    return {"name": d["meta"].get("longName") or d["meta"].get("shortName") or t, "stale": False, **x}
+        except Exception as e:
+            print(f"[실패] {t} 배당: {e!r}")
+        return {**items[t], "stale": True} if t in items else None
+
+    with ThreadPoolExecutor(5) as pool:
+        new = dict(zip(need, pool.map(one, need)))
+    out = {t: {**x, "kind": k} for t, k in kinds.items() if (x := new[t] if t in new else items.get(t))}
+    print(f"배당 {len(out)}/{len(kinds)}, 새로 받음 {len(need)}")
+    return {"day": done, "items": out}
+
+
 def breadth(day):
     """day 종가 기준으로 200일 평균 위에 있는 대형주 비율"""
     with ThreadPoolExecutor(6) as pool:
@@ -291,6 +371,10 @@ def main():
         for t, ext in zip(tickers, pool.map(write_extra, tickers)):
             if out[t]:
                 out[t]["ext"] = ext
+    try:
+        write("site/dividends.json", dividends(done))
+    except Exception as e:      # 배당 자료 때문에 시세 화면까지 멈추지 않게 함
+        print(f"[실패] 배당 목록: {e!r}")
     write("site/data.json", data)
     write("site/status.json", {"generatedAt": NOW})
 

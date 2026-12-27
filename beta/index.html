@@ -110,12 +110,25 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
 #desk h3{font-size:16px;margin:22px 0 8px}#desk h4{font-size:14px;margin:12px 0 4px}#desk p:empty,#dkBrake:empty{display:none}#desk p{margin:6px 0;font-size:14px}#desk .sub{font-size:13px}#desk ul{margin:4px 0;padding-left:18px;font-size:14px}#desk li{margin:5px 0}#dkToday,#dkHold{list-style:none;padding:0!important}#dkToday li{font-size:15px;padding:8px 12px;background:var(--panel2);border-radius:8px}#dkHold li{padding:8px 0;border-bottom:1px solid var(--line)}#dkMoods{display:grid;grid-template-columns:1fr 1fr;gap:6px}#dkMoods [aria-pressed=true]{background:var(--ink);color:var(--panel)}#dkBrake{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}#dkBrake b{font-size:17px}
 #desk label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0;font-size:14px}#desk input,#desk textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:40px;width:180px;min-width:0}#desk textarea{width:100%}#desk label select{width:180px}#desk form>button{width:100%;font-weight:700}#desk a{color:var(--ink);margin-right:12px}#dkBar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}#dkBar i{display:block;height:100%;background:var(--ok)}#tabs button{padding:8px 6px!important}
 @media (max-width:860px){#deskBar{padding:7px 10px}#deskBar b{font-size:15px}#deskBar .sub{display:none}#chartPanel{display:flex;flex-direction:column}#chartPanel>*{order:2;min-width:0}#replayBar,#topbar,#drawSlot,#ohlc,#legend,#wrap,#bottombar{order:0!important}#verdict{order:1!important}}
+.page{display:none;max-width:1100px;margin:16px auto 0;padding:0 16px}body[data-view=home] #pgHome,body[data-view=div] #pgDiv{display:block}body[data-view=home] #pgHome{max-width:680px}body:not([data-view=trade]) :is(#app,#deskBar,#colors,#sound,footer>p:first-child){display:none!important}
+#views{display:flex;flex:0 1 340px}#views button{flex:1;min-height:44px;font-size:16px}@media (max-width:860px){#views{order:3;flex:1 0 100%}body[data-view=trade] h1{display:none}}.page .panel{margin:0 0 14px}.page h3{font-size:16px;margin:18px 0 8px}.page p{margin:8px 0;font-size:14px}.page p.sub{font-size:13px}.page p:empty{display:none}.page ul{list-style:none;margin:0;padding:0}
+.todo li{padding:12px 14px;border-radius:10px;background:var(--panel2);border-left:5px solid var(--line);margin-bottom:8px;color:var(--ink)}.todo li.ok{border-color:var(--ok)}.todo li.warn{border-color:var(--warn)}.todo li.act{border-color:var(--ink)}.todo b{display:block;font-size:18px}.todo .sub{display:block;margin-top:2px}
+.goal{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}.goal b{font-size:32px;line-height:1.2}.meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:var(--ok);border-radius:6px}
+.doors{display:grid;grid-template-columns:1fr 1fr;gap:12px}.doors button{text-align:left;padding:18px 16px;border-radius:12px;background:var(--panel)}.doors b{display:block;font-size:24px}.doors .sub{display:block;font-size:13px;margin-top:4px;word-break:keep-all}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px;align-items:start}.list li{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.list .row>span>b:first-child{font-size:17px}.big{font-size:20px}.tag{font-size:13px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--sub);white-space:nowrap}.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.list .sub{font-size:13px}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}.nums>span>*{display:block}.nums .sub{font-size:13px;white-space:nowrap;letter-spacing:-.4px}.nums b{font-size:16px}
+.page input,.page label select{font:inherit;font-size:15px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:42px;min-width:0}.page details label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;font-size:14px}.page details label>*{width:180px}#dvPlan input{width:66px}.main{width:100%;font-weight:700}
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}.filters select{width:100%;display:block;margin-top:2px;padding:6px!important}
+#dvCal{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px}#dvCal button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:140px;padding:4px 0;border:0;background:none;border-radius:6px}#dvCal i{width:70%;max-width:24px;min-height:1px;background:var(--ok);border-radius:4px 4px 0 0;opacity:.55}#dvCal span{font-size:13px;letter-spacing:-.8px;color:var(--sub);margin-top:4px;white-space:nowrap;flex:none}#dvCal button:hover i,#dvCal [aria-pressed=true] i{opacity:1}#dvCal [aria-pressed=true] span{color:var(--ink)}#dvCalMore{margin-top:8px;padding:10px 12px;background:var(--panel2);border-radius:8px;font-size:14px}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.page{padding:0 8px}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.goal b{font-size:28px}}
+@media (max-width:520px){.filters{grid-template-columns:1fr 1fr}.doors button{padding:14px 12px}}
 </style>
 </head>
-<body>
+<body data-view="home">
 <header>
   <div class="row between">
     <h1>미국 주식 신호판 <span class="sub">시험판</span></h1>
+    <nav id="views" class="seg" aria-label="화면 고르기"><button data-view-go="home">홈</button><button data-view-go="div">배당</button><button data-view-go="trade">단타</button></nav>
     <div class="row" style="gap:6px">
       <select id="theme" aria-label="화면 밝기"><option value="dark">어두운 화면</option><option value="light">밝은 화면</option></select>
       <select id="colors" aria-label="상승과 하락 색"><option value="kr">상승 빨강 (국내)</option><option value="us">상승 초록 (미국)</option></select>
@@ -127,6 +140,35 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
   <div id="notice" role="alert" hidden></div>
   <div id="deskBar" role="status"></div>
 </header>
+<main id="pgHome" class="page">
+  <p id="hmWait" class="sub">자료를 모으는 중입니다.</p>
+  <div id="hmBody" hidden>
+    <section class="panel"><h2>오늘 할 일</h2><ul id="hmTodo" class="todo"></ul></section>
+    <section class="panel"><h2>한 달에 받는 배당</h2><div class="goal"><b id="hmNow"></b><span id="hmGoal"></span></div><div id="hmBar" class="meter" role="progressbar" aria-label="목표 진행률" aria-valuemin="0" aria-valuemax="100"><i></i></div><p class="sub" id="hmHint"></p></section>
+  </div>
+  <div class="doors"><button data-view-go="div"><b>배당</b><span class="sub">이번 달 살 것, 배당 달력, 배당 ETF 찾기</span></button><button data-view-go="trade"><b>단타</b><span class="sub">차트, 신호, 모의투자. 실제 돈은 아직 쓰지 않기</span></button></div>
+  <div class="bar"><button class="small" data-view-go="trade" data-tab-go="desk">비상금·레드팀</button><button class="small" data-view-go="trade" data-tab-go="order">모의투자</button></div>
+</main>
+<main id="pgDiv" class="page">
+  <p id="dvWait" class="sub">자료를 모으는 중입니다.</p>
+  <div id="dvBody" hidden><div class="cols"><div>
+    <section class="panel"><h2>오늘 할 일</h2><ul id="dvTodo" class="todo"></ul></section>
+    <section class="panel"><h2>한 달에 받는 배당</h2><div class="goal"><b id="dvNow"></b><span id="dvGoal"></span></div><div id="dvBar" class="meter" role="progressbar" aria-label="목표 진행률" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <h3>배당 달력 <span class="sub" id="dvCalNote"></span></h3><div id="dvCal"></div><div id="dvCalMore"></div><p class="sub">지난 1년과 같은 달에 같은 금액이 나온다고 가정한 예상입니다. 날짜는 배당받을 사람을 정하는 배당락일이고, 돈은 보통 그 뒤에 들어옵니다.</p></section>
+    <section class="panel"><h2>이번 달 살 것</h2><p class="warn" id="dvExample">SCHD와 DGRO 50%씩은 예시입니다. 아래 '배당 ETF 찾기'에서 바꾸세요.</p><ul id="dvPlan" class="list"></ul><p class="sub" id="dvLeft"></p>
+      <button id="dvDone" class="main">이만큼 샀습니다 (보유에 더하기)</button><p id="dvDoneMsg" class="ok"></p><button id="dvUndo" class="small" hidden>이번 달 기록 취소</button>
+      <details><summary>금액, 날짜, 목표 바꾸기</summary><label>매달 살 금액(원) <input type="number" id="dvMonth" inputmode="numeric" step="any"></label><label>사는 날(매달) <input type="number" id="dvDay" inputmode="numeric" min="1" max="31"></label><label>목표 월 배당(원, 세전) <input type="number" id="dvGoalIn" inputmode="numeric" step="any"></label><p id="dvSetMsg" class="warn" role="status"></p></details></section>
+    <section class="panel"><h2>내 배당 종목</h2><p class="sub" id="dvNoHold">아직 없습니다. 이미 가진 배당 ETF가 있으면 수량을 넣어주세요.</p><ul id="dvHold" class="list"></ul>
+      <details><summary>수량 넣기·고치기</summary><form id="dvForm"><label>종목 <select id="dvT"></select></label><label>수량 <input type="number" id="dvQ" step="any" inputmode="decimal"></label><button class="main">저장</button><p id="dvHoldMsg" class="warn" role="status"></p></form></details>
+      <p class="sub"><b>매도 검토</b>는 최근 1년 배당이 20% 넘게 줄었을 때 나옵니다(직접 정한 기준). 가격이 내렸다는 이유로는 나오지 않습니다.</p></section>
+    </div><div>
+    <section class="panel"><h2>목표까지 얼마나 걸리나</h2><div class="scroll"><table id="dvWhen"></table></div><p class="sub" id="dvWhenNote"></p></section>
+    <section class="panel"><h2>배당 ETF 찾기 <span class="sub" id="dvCount"></span></h2>
+      <div class="filters"><label>종류 <select id="dvKind"><option value="ok">원칙에 맞는 ETF</option><option value="">전체</option><option value="업종">한 업종 ETF</option><option value="옵션">옵션 ETF</option><option value="개별">개별 주식</option></select></label><label>순서 <select id="dvSort"><option value="total">5년 총수익</option><option value="yield">배당률</option><option value="raise">배당이 자주 늘어난 순</option><option value="dd">덜 떨어진 순</option><option value="rank">평소보다 배당률이 높은 순</option></select></label><label>배당률 <select id="dvMin"><option value="0">모두</option><option value="2">2% 이상</option><option value="3">3% 이상</option><option value="4">4% 이상</option></select></label></div>
+      <p id="dvMsg" class="ok" role="status"></p><ul id="dvFind" class="list"></ul><p class="sub">배당률이 높다고 좋은 것은 아닙니다. 가격이 떨어져도 배당률은 올라갑니다. 총수익은 배당을 다시 투자했을 때의 과거 값이며 앞으로도 같다는 뜻이 아닙니다. 목록의 38개만 찾습니다.</p></section>
+    <section class="panel"><details><summary>백업과 저장 위치</summary><p class="sub">보유 수량과 목표는 이 브라우저에만 저장하고 어디에도 보내지 않습니다. 휴대폰과 PC는 따로 저장됩니다.</p><div class="bar"><button class="small" id="dvBackup">백업 받기</button><button class="small" id="dvRestore">백업 불러오기</button><input type="file" id="dvFile" accept=".json,application/json" hidden></div><p id="dvFileMsg" class="ok" role="status"></p></details><p id="dvSaved" class="warn"></p><p class="sub" id="dvDate"></p></section>
+  </div></div></div>
+</main>
 <div id="app">
   <nav class="panel" id="rail" aria-label="그리기 도구"><div id="tools">
     <button data-draw="trend">추세선</button><button data-draw="hline">수평선</button><button data-draw="vline">수직선</button><button data-draw="channel">채널</button><button data-draw="fibo">피보나치</button><button data-draw="brush">브러시</button><button data-draw="memo">메모</button>
@@ -302,6 +344,8 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
 <script src="contest.js"></script>
 <script src="mock.js"></script>
 <script src="facts.js"></script>
+<script src="income.js"></script>
+<script src="dividend.js"></script>
 <script src="desk.js"></script>
 <script src="chart.js"></script>
 <script src="app.js"></script>
