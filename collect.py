@@ -28,6 +28,7 @@ CIK = {"AAPL": 320193, "MSFT": 789019, "NVDA": 1045810, "AMZN": 1018724, "GOOGL"
        "LLY": 59478, "SYM": 1837240, "OUST": 1816581}
 LOG = os.path.join("history", "market.csv")
 NY = ZoneInfo("America/New_York")
+SEOUL = ZoneInfo("Asia/Seoul")
 # 시장 폭(200일선 위 비율)을 계산할 대형주 40개
 LARGE = ("XOM CVX JNJ PG KO PEP WMT MCD HD LOW JPM BAC WFC AXP GS MRK PFE LLY ABT UNH MMM CAT HON GE BA UNP "
          "IBM MSFT AAPL INTC CSCO TXN DUK SO NEE T VZ DIS NKE F").split()
@@ -46,8 +47,8 @@ def get(url, agent="Mozilla/5.0", tries=3):
             time.sleep(2 * (n + 1))
 
 
-def yahoo(symbol, period="2y"):
-    """일봉과 현재 정보. 받지 못하면 None"""
+def yahoo(symbol, period="2y", zone=NY):
+    """일봉과 현재 정보. 받지 못하면 None. 날짜는 그 시장의 시각(zone)으로 적음"""
     url = (f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
            f"?range={period}&interval=1d&events=div")
     try:
@@ -56,11 +57,11 @@ def yahoo(symbol, period="2y"):
         for i, s in enumerate(r["timestamp"]):
             row = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
             if None not in row[:4]:
-                day = dt.datetime.fromtimestamp(s, NY).date().isoformat()
+                day = dt.datetime.fromtimestamp(s, zone).date().isoformat()
                 bars[day] = [day, *(round(x, 4) for x in row[:4]), int(row[4] or 0)]
         if not bars:
             raise ValueError("빈 자료")
-        divs = {dt.datetime.fromtimestamp(d["date"], NY).date().isoformat(): d["amount"]
+        divs = {dt.datetime.fromtimestamp(d["date"], zone).date().isoformat(): d["amount"]
                 for d in r.get("events", {}).get("dividends", {}).values()}
         return {"meta": r["meta"], "bars": [bars[d] for d in sorted(bars)], "divs": divs}
     except Exception as e:
@@ -187,7 +188,7 @@ def dividend_facts(d):
     if len(paid) < 3:
         return None
     first, last = day(paid[0][0]), day(paid[-1][0])
-    gap = statistics.median((day(b[0]) - day(a[0])).days for a, b in zip(paid[-13:], paid[-12:]))
+    gap = statistics.median((day(b[0]) - day(a[0])).days for a, b in zip(paid[-13:], paid[-13:][1:]))
 
     def year(end):
         """end 까지의 1년치 지급. 자료가 1년이 안 되면 None"""
@@ -228,25 +229,37 @@ def dividend_facts(d):
 
 
 def dividends(done):
-    """배당 후보 목록. 마감일마다 한 번만 받고, 못 받은 종목은 이전 자료를 '이전 자료(stale)'로 남김"""
+    """배당 후보 목록 (미국, 국내). 시장마다 하루 한 번만 받고, 못 받은 종목은 이전 자료를 '이전 자료(stale)'로 남김"""
     with open("dividends.txt", encoding="utf-8") as f:
-        kinds = dict(x.split() for x in f if x.strip() and not x.startswith("#"))
+        rows = [x.split(None, 2) for x in f if x.strip() and not x.startswith("#")]
+    kinds, names = {r[0]: r[1] for r in rows}, {r[0]: r[2].strip() for r in rows if len(r) > 2}
+    now = dt.datetime.fromtimestamp(NOW, SEOUL)     # 국내장은 오후 4시가 지나야 그날 자료를 씀 (장중 가격 제외)
+    korea = (now.date() - dt.timedelta(days=now.hour < 16)).isoformat()
     try:
         old = json.loads(get(f"{SITE}/dividends.json?t={NOW}")) if SITE else {}
     except Exception:
         old = {}
     items = old.get("items", {})
-    need = [t for t in kinds if old.get("day") != done or t not in items or items[t].get("stale")]
+    until = {t: korea if t.endswith(".KS") else done for t in kinds}
+
+    def fresh(t):
+        got = old.get("korea") if t.endswith(".KS") else old.get("day")
+        return got == until[t] and t in items and not items[t].get("stale")
+    need = [t for t in kinds if not fresh(t)]
 
     def one(t):
-        d = yahoo(t, "10y")
+        local = t.endswith(".KS")
+        d = yahoo(t, "10y", SEOUL if local else NY)
         try:
+            if d and d["meta"].get("currency") != ("KRW" if local else "USD"):
+                raise ValueError(f"통화가 다름: {d['meta'].get('currency')}")
             if d:
-                d["bars"] = [b for b in d["bars"] if b[0] <= done]
-                d["divs"] = {k: a for k, a in d["divs"].items() if k <= done}
+                d["bars"] = [b for b in d["bars"] if b[0] <= until[t]]
+                d["divs"] = {k: a for k, a in d["divs"].items() if k <= until[t]}
                 x = dividend_facts(d)
                 if x:
-                    return {"name": d["meta"].get("longName") or d["meta"].get("shortName") or t, "stale": False, **x}
+                    return {"name": names.get(t) or d["meta"].get("longName") or d["meta"].get("shortName") or t,
+                            "cur": "KRW" if local else "USD", "stale": False, **x}
         except Exception as e:
             print(f"[실패] {t} 배당: {e!r}")
         return {**items[t], "stale": True} if t in items else None
@@ -255,7 +268,7 @@ def dividends(done):
         new = dict(zip(need, pool.map(one, need)))
     out = {t: {**x, "kind": k} for t, k in kinds.items() if (x := new[t] if t in new else items.get(t))}
     print(f"배당 {len(out)}/{len(kinds)}, 새로 받음 {len(need)}")
-    return {"day": done, "items": out}
+    return {"day": done, "korea": korea, "items": out}
 
 
 def breadth(day):
