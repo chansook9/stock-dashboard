@@ -1,10 +1,15 @@
 /* 가격 차트 (klinecharts 10.1.1). 자료가 없으면 빈 화면 대신 안내 문구를 보여줍니다. */
 const PriceChart = (() => {
   const $ = id => document.getElementById(id), KEY = "차트설정.v1";
-  const 기본 = {theme: "dark", colors: "kr", ma: {5: false, 20: true, 50: false, 200: true}, boll: false, sub: [], sig: false, range: innerWidth <= 520 ? "3개월" : "6개월", period: "day"};
-  let opt = {...기본}; try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); opt = {...기본, ...s, ma: {...기본.ma, ...s.ma}}; } catch { /* 저장된 설정이 깨졌으면 기본값 */ }
+  const 기본 = {theme: "dark", colors: "kr", ma: {5: false, 20: true, 50: false, 200: true}, boll: false, sub: [], sig: false, vote: true, ins: true, fore: true, range: {min: "1일", day: innerWidth <= 520 ? "3개월" : "6개월", week: "3년", month: "10년", year: "전체"}, period: "day"};
+  let opt = {...기본}; try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); opt = {...기본, ...s, ma: {...기본.ma, ...s.ma}, range: {...기본.range, ...(typeof s.range === "object" ? s.range : {})}}; } catch { /* 저장된 설정이 깨졌으면 기본값 */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { /* 저장이 막힌 브라우저 */ } };
-  const 아래지표 = {RSI: "RSI", MACD: "MACD", OBV: "OBV", DMI: "DMI"}, 기간 = {"1개월": 21, "3개월": 63, "6개월": 126, "1년": 252, "전체": Infinity};
+  const 아래지표 = {RSI: "RSI", MACD: "MACD", OBV: "OBV", DMI: "DMI"}, 봉이름 = {min: "1분봉", day: "일봉", week: "주봉", month: "월봉", year: "년봉"}, 평균단위 = {min: "분선", day: "일선", week: "주선", month: "개월선", year: "년선"};
+  // 봉마다 고를 수 있는 기간. 숫자는 개월, 분봉은 봉 수
+  const 기간 = {min: {"1시간": 60, "3시간": 180, "1일": 390, "전체": Infinity}, day: {"1개월": 1, "3개월": 3, "6개월": 6, "1년": 12, "3년": 36, "전체": Infinity}, week: {"6개월": 6, "1년": 12, "3년": 36, "5년": 60, "전체": Infinity},
+    month: {"1년": 12, "3년": 36, "5년": 60, "10년": 120, "전체": Infinity}, year: {"전체": Infinity}};
+  if (!봉이름[opt.period]) opt.period = "day"; for (const k in 기간) if (!(opt.range[k] in 기간[k])) opt.range[k] = 기본.range[k];
+  const 굵기 = {5: 2, 20: 3, 50: 3, 200: 4};
   const 색 = {dark: {5: "#00a888", 20: "#d28e05", 50: "#9887ef", 200: "#f2f4f7", ink: "#f2f4f7", sub: "#a5afbd", line: "#2a323f", panel: "#141922", chip: "#3a4556"},
     light: {5: "#00957a", 20: "#b87700", 50: "#6a4ce2", 200: "#191d24", ink: "#191d24", sub: "#56606e", line: "#dfe3e9", panel: "#ffffff", chip: "#3a4556"}};
   const 방향 = {kr: {dark: ["#ff6b6b", "#5aa9ff"], light: ["#d42a2a", "#1c66d1"]}, us: {dark: ["#3fbf5a", "#ff6b6b"], light: ["#0b7a2b", "#d42a2a"]}};
@@ -12,9 +17,9 @@ const PriceChart = (() => {
   const pal = () => ({...색[opt.theme], up: 방향[opt.colors][opt.theme][0], down: 방향[opt.colors][opt.theme][1]});
   const n2 = (x, d = 2) => x.toLocaleString("ko-KR", {minimumFractionDigits: d, maximumFractionDigits: d});
   const 큰수 = v => { const a = Math.abs(v); return a >= 1e8 ? n2(v / 1e8, a >= 1e10 ? 0 : 1) + "억" : a >= 1e4 ? Math.round(v / 1e4).toLocaleString("ko-KR") + "만" : Math.round(v).toLocaleString("ko-KR"); };
-  const ms = day => Date.parse(day + "T00:00:00Z"), day = t => new Date(t).toISOString().slice(0, 10);
+  const ms = d => Date.parse(d.length > 10 ? d.replace(" ", "T") + ":00Z" : d + "T00:00:00Z"), day = t => new Date(t).toISOString().slice(0, 10);   // 분봉 시각은 미국 동부 시각 그대로
 
-  let chart = null, ticker = null, daily = null, bars = [], calc = {}, push = null, asked = 0, focus = null, fallback = false;
+  let chart = null, ticker = null, daily = null, old = null, minute = null, bars = [], calc = {}, push = null, asked = 0, focus = null, fallback = false;
 
   /* ---- 지표 등록: 계산은 calc.js 를 씀 ---- */
   function register() {
@@ -39,7 +44,16 @@ const PriceChart = (() => {
       calc: l => Calc.dmi(arr(l)).map(d => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)))});
     klinecharts.registerOverlay({name: "신호표시", totalStep: 2, lock: true, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false,
       createPointFigures: ({overlay, coordinates}) => { const {x, y} = coordinates[0], buy = overlay.extendData === "buy", p = pal(), s = buy ? 1 : -1;
-        return {type: "polygon", ignoreEvent: true, attrs: {coordinates: [{x, y: y + 6 * s}, {x: x + 7, y: y + 18 * s}, {x: x - 7, y: y + 18 * s}]}, styles: {style: "stroke_fill", color: buy ? p.up : p.down, borderColor: p.panel, borderSize: 1}}; }});
+        return {type: "polygon", attrs: {coordinates: [{x, y: y + 6 * s}, {x: x + 7, y: y + 18 * s}, {x: x - 7, y: y + 18 * s}]}, styles: {style: "stroke_fill", color: buy ? p.up : p.down, borderColor: p.panel, borderSize: 1}}; }});
+  }
+
+  function marksRegister() {
+    const common = {totalStep: 2, lock: true, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false};
+    klinecharts.registerFigure({name: "딱지", checkEventOn: (p, a) => Math.abs(p.x - a.x) <= Math.max(16, a.w / 2) && Math.abs(p.y - a.y) <= 15,
+      draw: (ctx, a, s) => { ctx.save(); ctx.fillStyle = s.back; ctx.strokeStyle = s.edge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(a.x - a.w / 2, a.y - 9, a.w, 18, 5); ctx.fill(); ctx.stroke(); ctx.fillStyle = s.color; ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(a.text, a.x, a.y + .5); ctx.restore(); }});
+    klinecharts.registerOverlay({...common, name: "합의표시", createPointFigures: ({overlay, coordinates: [{x, y}], bounding}) => { const buy = overlay.extendData === "buy", p = pal(), c = buy ? p.up : p.down, Y = Math.max(12, Math.min(bounding.height - 12, y + (buy ? 26 : -26)));
+      return [{type: "line", ignoreEvent: true, attrs: {coordinates: [{x, y: y + (buy ? 4 : -4)}, {x, y: Y + (buy ? -9 : 9)}]}, styles: {color: c, size: 2, style: "solid"}}, {type: "딱지", attrs: {x, y: Y, w: 34, text: buy ? "매수" : "매도"}, styles: {back: c, edge: p.panel, color: opt.theme === "dark" ? "#0b0e13" : "#fff"}}]; }});
+    klinecharts.registerOverlay({...common, name: "내부자표시", createPointFigures: ({coordinates: [{x}], bounding}) => { const p = pal(); return {type: "딱지", attrs: {x, y: bounding.height - 12, w: 18, text: "내"}, styles: {back: p.panel, edge: p.sub, color: p.ink}}; }});
   }
 
   function styles() {
@@ -60,7 +74,7 @@ const PriceChart = (() => {
     const p = pal(), on = Object.keys(opt.ma).map(Number).filter(n => opt.ma[n]);
     chart.removeIndicator({paneId: "candle_pane"});
     const none = {tooltip: {showRule: "none"}}, line = (color, size = 2) => ({color, size, style: "solid", smooth: false, dashedValue: [2, 2]});
-    if (on.length) chart.createIndicator({name: "이평", paneId: "candle_pane", calcParams: on, styles: {...none, lines: on.map(n => line(p[n]))}}, true);
+    if (on.length) chart.createIndicator({name: "이평", paneId: "candle_pane", calcParams: on, styles: {...none, lines: on.map(n => line(p[n], 굵기[n]))}}, true);
     if (opt.boll) chart.createIndicator({name: "볼린저", paneId: "candle_pane", styles: {...none, lines: [line(p.sub, 1), {...line(p.sub, 1), style: "dashed", dashedValue: [4, 4]}, line(p.sub, 1)]}}, true);
     if (!chart.getIndicators({name: "거래량칸"}).length) chart.createIndicator({name: "거래량칸", paneId: "vol"});
     for (const k in 아래지표) {
@@ -79,43 +93,56 @@ const PriceChart = (() => {
   function fit() {
     if (!bars.length) return;
     const w = chart.getSize("candle_pane", "main")?.width; if (!w) return;
-    const want = 기간[opt.range] / (opt.period === "week" ? 5 : 1), n = Math.max(5, Math.min(bars.length, Math.ceil(want)));
-    chart.setOffsetRightDistance(12); chart.setBarSpace(Math.max(.1, Math.min(60, (w - 12) / n))); chart.scrollToRealTime();
+    const want = 기간[opt.period][opt.range[opt.period]]; let n = bars.length;
+    if (opt.period === "min") n = Math.min(n, want); else if (want < Infinity) { const d = new Date(ms(bars.at(-1)[0])), dom = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - want); d.setUTCDate(Math.min(dom, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); const from = day(+d); n = Math.max(1, bars.filter(b => b[0] > from).length); }
+    const room = opt.fore ? Forecast.room(opt.period) : 0, space = Math.max(.1, Math.min(60, (w - 12) / (n + room)));      // 오른쪽에 예측선 자리를 남김
+    chart.setBarSpace(space); chart.setOffsetRightDistance(12 + room * space); chart.scrollToRealTime();
   }
 
   /* ---- 자료 ---- */
   const toK = b => ({timestamp: ms(b[0]), open: b[1], high: b[2], low: b[3], close: b[4], volume: b[5]});
   function prepare() {
-    bars = opt.period === "week" ? Calc.weekly(daily) : daily;
+    bars = !daily && opt.period !== "min" ? [] : opt.period === "min" ? minute || [] : opt.period === "month" || opt.period === "year" ? opt.period === "month" ? Calc.monthly(daily, old) : Calc.group(Calc.monthly(daily, old), "year") : opt.period === "week" ? Calc.weekly(daily) : daily;
     const c = bars.map(b => b[4]); calc = Object.fromEntries([5, 20, 50, 200].map(n => [n, Calc.sma(c, n)]));
   }
   async function fetchBars(t) {
     try { const r = await load(`${ROOT}hist/${t}.json?v=${data.generatedAt}`); if (!r.bars?.length) throw new Error("빈 자료"); fallback = r.stale ? "stale" : false; return r.bars; }
     catch (e) { console.error(e); fallback = "short"; return data.tickers[t]?.bars ?? null; }
   }
+  // 월봉·년봉은 상장 뒤 전체, 분봉은 최근 5일. 고른 봉에 필요할 때만 받음
+  async function extra(t) {
+    const get = async k => { try { const r = await load(`${ROOT}hist/${t}.${k}.json?v=${data.generatedAt}`); return r.bars?.length ? r : null; } catch (e) { console.error(e); return null; } };
+    if (opt.period === "min") { const r = await get("1m"); if (t === ticker) minute = r?.bars ?? null; }
+    else if ((opt.period === "month" || opt.period === "year") && !old) { const r = await get("1mo"); if (t === ticker) old = r?.bars ?? null; }
+  }
+  const empty = () => message(opt.period === "min" ? `${ticker}: 1분봉 자료를 아직 받지 못했습니다.` : `${ticker}: 데이터 없음. 시세를 받지 못했습니다.`);
   async function show(t) {          // 종목 바꾸기
-    const my = ++asked; ticker = t; $("pick").value = t; message("불러오는 중입니다."); Drawing.leave();
-    const got = await fetchBars(t); if (my !== asked) return;
+    const my = ++asked; ticker = t; old = minute = null; $("pick").value = t; message("불러오는 중입니다."); Drawing.leave();
+    const [got] = await Promise.all([fetchBars(t), extra(t)]); if (my !== asked) return;
     daily = got; focus = null;
-    if (!daily) { bars = []; note(); head(); table(); return message(`${t}: 데이터 없음. 시세를 받지 못했습니다.`); }
-    message(""); prepare(); chart.setSymbol({ticker: t, pricePrecision: 2, volumePrecision: 0}); chart.resetData(); after(true);
+    message(""); prepare(); if (!bars.length) { Forecast.show(t, daily); note(); head(); table(); return empty(); } chart.setSymbol({ticker: t, pricePrecision: 2, volumePrecision: 0}); chart.resetData(); after(true);
   }
   async function refresh() {        // 새 자료: 보고 있는 위치는 그대로 둠
     if (!ticker) return;
     if (!daily) return show(ticker);
-    const my = asked, old = bars, got = await fetchBars(ticker); if (my !== asked || !got || fallback === "short") return note();
+    const my = asked, was = bars, [got] = await Promise.all([fetchBars(ticker), extra(ticker)]); if (my !== asked || !got || fallback === "short") return note();
     daily = got; prepare();
-    const same = old.length > 1 && bars.length >= old.length && old.slice(0, -1).every((b, i) => b[0] === bars[i][0] && b[4] === bars[i][4]);
-    if (same && push && old.at(-1)[0] === bars[old.length - 1][0]) for (const b of bars.slice(old.length - 1)) push(toK(b)); else { chart.resetData(); fit(); }
+    if (!bars.length) return show(ticker);
+    const same = was.length > 1 && bars.length >= was.length && was.slice(0, -1).every((b, i) => b[0] === bars[i][0] && b[4] === bars[i][4]);
+    if (same && push && was.at(-1)[0] === bars[was.length - 1][0]) for (const b of bars.slice(was.length - 1)) push(toK(b)); else { chart.resetData(); fit(); }
     after(false);
   }
-  function after(refit) { indicators(); if (refit) fit(); marks(); Drawing.show(ticker); head(); note(); table(); }
+  function after(refit) { indicators(); if (refit) fit(); Forecast.show(ticker, daily); marks(); Drawing.show(ticker); head(); note(); table(); }
 
   function marks() {
-    chart.removeOverlay({groupId: "신호"});
-    $("sigNote").textContent = opt.sig ? opt.period === "week" ? "매수·매도 표시는 일봉에서만 보입니다." : "▲ 매수, ▼ 매도: 5일선과 20일선이 만난 날입니다. 추세 참고용이며 수익을 높인다는 근거는 없습니다." : "";
-    if (!opt.sig || opt.period === "week" || !daily) return;
-    chart.createOverlay(analyse(ticker, {bars: daily}).list.filter(s => s.type === "buy" || s.type === "sell").map(s => ({name: "신호표시", groupId: "신호", lock: true, extendData: s.type,
+    chart.removeOverlay({groupId: "신호"}); $("sigNote").textContent = opt.vote || opt.sig || opt.ins ? opt.period === "day" || opt.period === "week" ? "차트의 표시를 누르면 이유와 과거 성적이 나옵니다." : "신호 표시는 일봉과 주봉에서만 보입니다." : "";
+    if (!daily || opt.period !== "day" && opt.period !== "week") return;
+    const base = {groupId: "신호", lock: true, onRightClick: e => e.preventDefault?.()}, ds = bars.map(b => b[0]);
+    if (opt.vote) { const l = Forecast.agreed(opt.period, ds); if (l.length) chart.createOverlay(l.map(s => ({...base, name: "합의표시", extendData: s.type, points: [{dataIndex: s.at, value: bars[s.at][s.type === "buy" ? 3 : 2]}], onClick: () => $("sigNote").replaceChildren(s.text())}))); }
+    if (opt.ins) { const m = new Map(); for (const f of data.insider[ticker]?.filings ?? []) { const i = DrawCore.toIndex(ds, f.date, opt.period); if (i >= 0 && i < ds.length) m.set(i, [...(m.get(i) ?? []), f]); }
+      if (m.size) chart.createOverlay([...m].map(([i, l]) => ({...base, name: "내부자표시", points: [{dataIndex: i, value: bars[i][3]}], onClick: () => { const p = make("span", "", `내부자 공시: ${l.map(f => `${f.date} ${f.count}건`).join(", ")}. 회사 임원이나 대주주의 지분이 바뀌었다는 뜻이며, 샀는지 팔았는지는 원문에서 확인해야 합니다. `); l.forEach(f => { if (f.url?.startsWith("https://www.sec.gov/")) { const a = make("a", "", f.date + " 원문"); a.href = f.url; a.target = "_blank"; a.rel = "noopener"; a.style.color = "inherit"; p.append(a, " "); } }); $("sigNote").replaceChildren(p); }}))); }
+    if (!opt.sig || opt.period === "week") return;
+    chart.createOverlay(analyse(ticker, {bars: daily}).list.filter(s => s.type === "buy" || s.type === "sell").map(s => ({...base, name: "신호표시", extendData: s.type, onClick: () => $("sigNote").replaceChildren(Forecast.cross(s, ds)),
       points: [{timestamp: ms(s.date), value: daily[s.i][s.type === "buy" ? 3 : 2]}]})));
   }
 
@@ -126,19 +153,20 @@ const PriceChart = (() => {
     if (!b) { box.textContent = "데이터 없음"; return; }
     const pct = p ? (b[4] / p[4] - 1) * 100 : null, short = innerWidth <= 520, d = v => n2(v, short && v >= 1000 ? 0 : 2), cls = tone(pct);
     const part = (k, v, c = "") => { const s = make("span", c); if (k) s.append(make("i", "", k)); s.append(v); return s; };
-    box.replaceChildren(part("", short ? b[0].slice(5).replace("-", "/") : b[0] + (opt.period === "week" ? " 주" : "")), part(short ? "시" : "시가 ", d(b[1])), part(short ? "고" : "고가 ", d(b[2])), part(short ? "저" : "저가 ", d(b[3])), part(short ? "종" : "종가 ", d(b[4])),
+    box.replaceChildren(part("", 날짜(b[0], short)), part(short ? "시" : "시가 ", d(b[1])), part(short ? "고" : "고가 ", d(b[2])), part(short ? "저" : "저가 ", d(b[3])), part(short ? "종" : "종가 ", d(b[4])),
       part("", pct === null ? "–" : `${arrow(pct)}${n2(Math.abs(pct), short ? 1 : 2)}%`, cls), part(short ? "" : "거래량 ", short ? 큰수(b[5]) : b[5].toLocaleString("ko-KR")));
   }
+  const 날짜 = (d, short) => { const k = opt.period; return k === "min" ? short ? d.slice(5).replace("-", "/") : d + " (미국 동부)" : k === "month" ? d.slice(0, 7) : k === "year" ? d.slice(0, 4) + "년" : short ? d.slice(5).replace("-", "/") : d + (k === "week" ? " 주" : ""); };
   function note() {
     const last = daily?.at(-1)?.[0], el = $("dataNote"), late = $("market").textContent === "지연";
     const extra = fallback === "short" ? " · 긴 자료를 받지 못해 최근 약 2년만 표시" : fallback === "stale" ? " · 이번에 새 시세를 받지 못함" : "";
-    set(el, last ? `마지막 자료 ${last}${live(last) ? " 장중" : " 종가"} · ${late ? "지연됨" : "지연 없음"}${extra} · ${daily[0][0]}부터` : "마지막 자료: 없음", late || extra ? "sub warn" : "sub");
+    set(el, last ? `마지막 자료 ${last}${live(last) ? " 장중" : " 종가"} · ${late ? "지연됨" : "지연 없음"}${extra} · ${봉이름[opt.period]} ${bars.length.toLocaleString("ko-KR")}개${bars.length ? `, ${bars[0][0]}부터` : ""}${opt.period === "min" && bars.length ? `. 분봉 마지막 ${bars.at(-1)[0].slice(5)} (미국 동부 시각), 약 15분마다 갱신` : ""}` : "마지막 자료: 없음", late || extra ? "sub warn" : "sub");
   }
   function message(t) { $("chartMsg").textContent = t; $("chartMsg").hidden = !t; }
   function table() {
     if (!bars.length) return $("table").replaceChildren();
-    const w = opt.period === "week" ? "주선" : "일선", from = Math.max(0, bars.length - 20);
-    fill($("table"), ["날짜", "시가", "고가", "저가", "종가", "거래량", "20" + w, "200" + w], bars.slice(from).map((b, i) => [{text: b[0]}, ...b.slice(1, 5).map(v => ({text: n2(v)})), {text: b[5].toLocaleString("ko-KR")},
+    const w = 평균단위[opt.period], from = Math.max(0, bars.length - 20);
+    fill($("table"), ["날짜", "시가", "고가", "저가", "종가", "거래량", "20" + w, "200" + w], bars.slice(from).map((b, i) => [{text: 날짜(b[0], true)}, ...b.slice(1, 5).map(v => ({text: n2(v)})), {text: b[5].toLocaleString("ko-KR")},
       ...[20, 200].map(n => ({text: calc[n][from + i] === null ? "–" : n2(calc[n][from + i])}))]).reverse());
   }
 
@@ -148,20 +176,21 @@ const PriceChart = (() => {
     const paint = () => {
       document.documentElement.dataset.theme = opt.theme; const p = pal();
       document.documentElement.style.setProperty("--up", p.up); document.documentElement.style.setProperty("--down", p.down);
-      const u = opt.period === "week" ? "주선" : "일선";
+      const u = 평균단위[opt.period];
       for (const n of [5, 20, 50, 200]) { const b = $("ma" + n); press(b, opt.ma[n]); b.children[0].style.background = p[n]; b.children[1].textContent = n + u; }
       document.querySelectorAll("[data-sub]").forEach(b => press(b, opt.sub.includes(b.dataset.sub)));
-      document.querySelectorAll("[data-range]").forEach(b => press(b, b.dataset.range === opt.range)); document.querySelectorAll("[data-period]").forEach(b => press(b, b.dataset.period === opt.period));
-      press($("boll"), opt.boll); press($("sig"), opt.sig); $("theme").value = opt.theme; $("colors").value = opt.colors; save();
+      $("ranges").replaceChildren(...Object.keys(기간[opt.period]).map(k => { const b = make("button", "small", k); b.dataset.range = k; press(b, k === opt.range[opt.period]); b.onclick = () => { opt.range[opt.period] = k; paint(); fit(); }; return b; })); document.querySelectorAll("[data-period]").forEach(b => press(b, b.dataset.period === opt.period));
+      press($("boll"), opt.boll); press($("sig"), opt.sig); press($("vote"), opt.vote); press($("ins"), opt.ins); press($("fore"), opt.fore); $("theme").value = opt.theme; $("colors").value = opt.colors; save();
     };
-    row("ranges", Object.keys(기간), (b, k) => { b.textContent = k; b.dataset.range = k; b.onclick = () => { opt.range = k; paint(); fit(); }; });
-    row("periods", ["day", "week"], (b, k) => { b.textContent = k === "day" ? "일봉" : "주봉"; b.dataset.period = k; b.onclick = () => { if (opt.period === k) return; opt.period = k; focus = null; paint(); if (daily) { prepare(); chart.setPeriod({type: k, span: 1}); after(true); } }; });
+    row("periods", Object.keys(봉이름), (b, k) => { b.textContent = 봉이름[k]; b.dataset.period = k; b.onclick = async () => {
+      if (opt.period === k) return; opt.period = k; focus = null; paint(); if (!chart || !ticker) return; const my = ++asked; Drawing.leave(); Forecast.focus(null); message("불러오는 중입니다."); await extra(ticker); if (my !== asked) return;
+      prepare(); chart.setPeriod({type: k === "min" ? "minute" : k, span: 1}); chart.resetData(); if (!bars.length) { head(); note(); table(); return empty(); } message(""); after(true); }; });
     row("indis", [5, 20, 50, 200], (b, n) => { b.id = "ma" + n; b.append(make("i", "key"), make("span"), make("span", "val")); b.onclick = () => { opt.ma[n] = !opt.ma[n]; paint(); indicators(); head(); }; });
     row("indis", ["볼린저밴드"], (b, k) => { b.id = "boll"; b.textContent = k; b.onclick = () => { opt.boll = !opt.boll; paint(); indicators(); }; });
     row("indis", Object.keys(아래지표), (b, k) => { b.textContent = k; b.dataset.sub = k; b.onclick = () => {
       if (opt.sub.includes(k)) opt.sub = opt.sub.filter(x => x !== k); else if (opt.sub.length >= 2) { $("limit").textContent = "아래쪽 지표는 2개까지 켤 수 있습니다. 하나를 먼저 꺼주세요."; return; } else opt.sub = [...opt.sub, k];
       $("limit").textContent = ""; paint(); indicators(); }; });
-    row("indis", ["매수·매도 표시"], (b, k) => { b.id = "sig"; b.textContent = k; b.onclick = () => { opt.sig = !opt.sig; paint(); marks(); }; });
+    for (const [id, name] of [["vote", "지표 3개 신호"], ["ins", "내부자 공시"], ["fore", "예측선"], ["sig", "5·20일선 신호"]]) row("indis", [name], (b, k) => { b.id = id; b.textContent = k; b.onclick = () => { opt[id] = !opt[id]; paint(); if (id === "fore") { Forecast.focus(null); if (chart) fit(); } else if (chart) marks(); }; });
     const restyle = () => { paint(); chart?.setStyles(styles()); if (chart && daily) { indicators(); marks(); Drawing.show(ticker); } };
     $("theme").onchange = e => { opt.theme = e.target.value; restyle(); }; $("colors").onchange = e => { opt.colors = e.target.value; restyle(); };
     $("zoomIn").onclick = () => chart?.zoomAtCoordinate(1.25); $("zoomOut").onclick = () => chart?.zoomAtCoordinate(.8); $("latest").onclick = () => chart?.scrollToRealTime();
@@ -171,25 +200,32 @@ const PriceChart = (() => {
   function init() {
     buttons();
     if (typeof klinecharts === "undefined") { message("차트 프로그램을 불러오지 못했습니다. 새로고침해 주세요. 가격과 신호는 아래에서 볼 수 있습니다."); Drawing.init(self); return false; }
-    register(); Drawing.register();
+    register(); marksRegister(); Drawing.register(); Forecast.register(self);
     chart = klinecharts.init("kline", {timezone: "Etc/UTC", styles: styles(), layout: {barSpaceLimit: {min: .1, max: 60}},
-      formatter: {formatBigNumber: v => 큰수(+v), formatDate: ({timestamp, type}) => type === "xAxis" ? day(timestamp).slice(2, 7).replace("-", ".") : day(timestamp)}});
+      formatter: {formatBigNumber: v => 큰수(+v), formatDate: ({timestamp}) => 날짜(opt.period === "min" ? new Date(timestamp).toISOString().slice(0, 16).replace("T", " ") : day(timestamp), true)}});
     if (!chart) { message("이 브라우저에서는 차트를 그릴 수 없습니다."); return false; }
     // x축: 화면에 보이는 봉 수에 맞춰 월 또는 연 단위로만 글자를 표시
     chart.overrideXAxis({createTicks: ({range, bounding}) => {
       const out = [], from = Math.max(0, Math.floor(range.from)), to = Math.min(bars.length, Math.ceil(range.to)), shown = Math.max(1, to - from); let last = -1e9;
       const near = opt.period === "day" && shown <= 45, bw = bounding.width / Math.max(1, range.to - range.from);
-      for (let i = Math.max(1, from); i < to; i++) {
+      const k = opt.period, other = k === "min" || k === "month" || k === "year", step = k === "min" ? shown <= 90 ? 10 : shown <= 240 ? 30 : 60 : 1;
+      if (other) for (let i = Math.max(1, from); i < to; i++) {
+        const a = bars[i - 1][0], b = bars[i][0], newDay = k === "min" && a.slice(0, 10) !== b.slice(0, 10), t = k === "min" ? +b.slice(11, 13) * 60 + +b.slice(14, 16) : 0;
+        if (!(k === "year" || k === "month" && a.slice(0, 4) !== b.slice(0, 4) || newDay || k === "min" && t % step === 0)) continue;
+        const x = chart.convertToPixel({dataIndex: i}, {paneId: "candle_pane"})?.x ?? (i - range.from) * bw; if (x - last < 62 || x < 24 || x > bounding.width - 24) continue;
+        last = x; out.push({coord: x, value: ms(b), text: k !== "min" ? b.slice(0, 4) : newDay ? `${+b.slice(5, 7)}/${+b.slice(8, 10)}` : b.slice(11)});
+      }
+      if (!other) for (let i = Math.max(1, from); i < to; i++) {
         const a = bars[i - 1][0], b = bars[i][0], month = a.slice(0, 7) !== b.slice(0, 7), week = near && new Date(b + "T00:00:00Z").getUTCDay() < new Date(a + "T00:00:00Z").getUTCDay();
         const x = (chart.convertToPixel({dataIndex: i}, {paneId: "candle_pane"})?.x) ?? (i - range.from) * bw;
         if ((month || week) && x - last >= 62 && x > 24 && x < bounding.width - 24) { last = x; out.push({coord: x, value: ms(b), text: near ? `${+b.slice(5, 7)}/${+b.slice(8)}` : `${b.slice(2, 4)}.${b.slice(5, 7)}`}); }
       }
       return out; }});
     chart.setDataLoader({getBars: ({type, callback}) => callback(type === "init" ? bars.map(toK) : [], false), subscribeBar: ({callback}) => { push = callback; }, unsubscribeBar: () => { push = null; }});
-    chart.setPeriod({type: opt.period, span: 1}); Drawing.init(self);
-    chart.subscribeAction("onCrosshairChange", c => { const i = typeof c?.x === "number" ? chart.convertFromPixel([{x: c.x}], {paneId: "candle_pane"})[0]?.dataIndex : null; focus = i == null ? null : Math.max(0, Math.min(bars.length - 1, i)); head(); });
-    $("kline").addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { focus = null; head(); } });
-    $("kline").onkeydown = e => { const m = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (m && bars.length) { e.preventDefault(); focus = Math.max(0, Math.min(bars.length - 1, (focus ?? bars.length - 1) + m)); head(); } };
+    chart.setPeriod({type: opt.period === "min" ? "minute" : opt.period, span: 1}); Drawing.init(self); Forecast.ready(chart);
+    chart.subscribeAction("onCrosshairChange", c => { const i = typeof c?.x === "number" ? chart.convertFromPixel([{x: c.x}], {paneId: "candle_pane"})[0]?.dataIndex : null; focus = i == null ? null : Math.max(0, Math.min(bars.length - 1, i)); head(); Forecast.focus(focus); });
+    $("kline").addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { focus = null; head(); Forecast.focus(null); } });
+    $("kline").onkeydown = e => { const m = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (m && bars.length) { e.preventDefault(); focus = Math.max(0, Math.min(bars.length - 1, (focus ?? bars.length - 1) + m)); head(); Forecast.focus(focus); } };
     // 휴대폰: 차트 위에서 위아래로 밀면 페이지를 넘김 (살짝 눌러 날짜를 고른 상태에서는 십자선을 옮김)
     let touch = null;
     $("kline").addEventListener("touchstart", e => { touch = e.touches.length === 1 && focus === null ? {x: e.touches[0].clientX, y: e.touches[0].clientY, page: null} : null; }, {passive: true, capture: true});
@@ -203,6 +239,6 @@ const PriceChart = (() => {
     let w = 0; new ResizeObserver(() => { const now = $("kline").clientWidth; if (now && now !== w) { w = now; size(); if (daily) { fit(); head(); } } }).observe($("kline"));
     return true;
   }
-  const self = {init, show: t => chart && show(t), refresh: () => chart && refresh(), note, get chart() { return chart; }, get bars() { return bars; }, get opt() { return opt; }, get colors() { return pal(); }};
+  const self = {init, show: t => chart && show(t), refresh: () => chart && refresh(), note, get chart() { return chart; }, get bars() { return bars; }, get opt() { return opt; }, marks: () => chart && marks(), get colors() { return pal(); }};
   return self;
 })();

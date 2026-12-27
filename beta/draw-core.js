@@ -10,24 +10,29 @@ const DrawCore = (() => {
   function addDays(d, n) { let t = ms(d); const s = Math.sign(n); for (let k = Math.abs(n); k > 0;) { t += s * DAY; if (new Date(t).getUTCDay() % 6) k--; } return iso(t); }
   const serial = d => monday(d) / DAY / 7 * 5 + Math.min(wday(d), 5);                              // 평일 번호
 
-  // 날짜 → 봉 번호. dates 는 화면에 있는 봉의 날짜들
-  function toIndex(dates, d, week) {
-    const n = dates.length, key = week ? monday : ms, k = key(d);
-    if (k > key(dates[n - 1])) return n - 1 + (week ? Math.round((k - monday(dates[n - 1])) / DAY / 7) : Math.max(1, Math.floor(serial(d) - serial(dates[n - 1]))));
-    if (k < key(dates[0])) return week ? Math.round((k - monday(dates[0])) / DAY / 7) : Math.min(-1, Math.floor(serial(d) - serial(dates[0])));
+  const month = d => +d.slice(0, 4) * 12 + +d.slice(5, 7) - 1, 묶음 = {day: ms, week: d => monday(d) / DAY / 7, month, year: d => +d.slice(0, 4)};
+  // 날짜 → 봉 번호. dates 는 화면에 있는 봉의 날짜들, kind 는 day·week·month·year
+  function toIndex(dates, d, kind) {
+    const n = dates.length, key = 묶음[kind], k = key(d);
+    if (k > key(dates[n - 1])) return n - 1 + (kind !== "day" ? Math.round(k - key(dates[n - 1])) : Math.max(1, Math.floor(serial(d) - serial(dates[n - 1]))));
+    if (k < key(dates[0])) return kind !== "day" ? Math.round(k - key(dates[0])) : Math.min(-1, Math.floor(serial(d) - serial(dates[0])));
     let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (key(dates[m]) <= k) lo = m; else hi = m - 1; }
     return lo;
   }
-  function toDate(dates, i, week) {
+  function toDate(dates, i, kind) {
     const n = dates.length; if (i >= 0 && i < n) return dates[i];
     const [base, k] = i < 0 ? [dates[0], i] : [dates[n - 1], i - n + 1];
-    return week ? iso(ms(base) + k * 7 * DAY) : addDays(base, k);
+    if (kind === "month") { const m = month(base) + k; return `${Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}-28`; }
+    if (kind === "year") return `${+base.slice(0, 4) + k}-12-28`;
+    return kind === "week" ? iso(ms(base) + k * 7 * DAY) : addDays(base, k);
   }
   // 브러시는 봉 사이의 위치까지 저장. 봉 가운데가 정수, 주봉에서는 월~금을 한 봉 너비로 폄
-  function brushIndex(dates, p, week) { const i = toIndex(dates, p.d, week); return week ? i + (Math.min(wday(p.d), 4) + (p.f || 0) - 2) / 5 : i + (p.f || 0); }
-  function brushPoint(dates, x, v, week) {
-    const i = Math.round(x), r = q => Math.round(q * 100) / 100; if (!week) return {d: toDate(dates, i, false), f: r(x - i), v};
-    const q = 2 + 5 * (x - i), day = Math.max(0, Math.min(4, Math.round(q))); return {d: iso(monday(toDate(dates, i, true)) + day * DAY), f: r(q - day), v};
+  const 처음 = (d, kind) => kind === "month" ? ms(d.slice(0, 7) + "-01") : ms(d.slice(0, 4) + "-01-01"), 길이 = (d, kind) => { const y = +d.slice(0, 4); return ((kind === "month" ? Date.UTC(y, +d.slice(5, 7), 1) : Date.UTC(y + 1, 0, 1)) - 처음(d, kind)) / DAY; };
+  function brushIndex(dates, p, kind) { const i = toIndex(dates, p.d, kind); if (kind === "month" || kind === "year") return i + ((ms(p.d) - 처음(p.d, kind)) / DAY + (p.f || 0)) / 길이(p.d, kind) - .5; return kind === "week" ? i + (Math.min(wday(p.d), 4) + (p.f || 0) - 2) / 5 : i + (p.f || 0); }
+  function brushPoint(dates, x, v, kind) {
+    const i = Math.round(x), r = q => Math.round(q * 100) / 100; if (kind === "day") return {d: toDate(dates, i, kind), f: r(x - i), v};
+    if (kind !== "week") { const d = toDate(dates, i, kind), len = 길이(d, kind), q = (x - i + .5) * len, n = Math.max(0, Math.min(len - 1, Math.floor(q))); return {d: iso(처음(d, kind) + n * DAY), f: r(q - n), v}; }
+    const q = 2 + 5 * (x - i), day = Math.max(0, Math.min(4, Math.round(q))); return {d: iso(monday(toDate(dates, i, kind)) + day * DAY), f: r(q - day), v};
   }
 
   // 손으로 그은 선의 점 줄이기 (e 픽셀 안에서 모양 유지)

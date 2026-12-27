@@ -7,10 +7,10 @@ const Drawing = (() => {
   const 비율 = [0, .236, .382, .5, .618, .786, 1], FONT = 'system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
   let host = null, chart = null, ticker = null, list = [], tool = null, drawing = null, selected = null, pressing = false, later = false, memoFor = null, touch = matchMedia("(pointer:coarse)").matches;
   const past = new Map();
-  let set_ = {magnet: false, color: "#d6409f", width: 2}; try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); set_ = {magnet: s.magnet === true, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : set_.color, width: [1, 2, 3, 4].includes(s.width) ? s.width : 2}; } catch { /* 기본값 */ }
+  let set_ = {magnet: false, color: "#d6409f", width: 3}; try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); set_ = {magnet: s.magnet === true, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : set_.color, width: [1, 2, 3, 4].includes(s.width) ? s.width : 3}; } catch { /* 기본값 */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(set_)); } catch { /* 저장이 막힌 브라우저 */ } };
   const find = id => list.find(x => x.id === id), say = (t, warn) => { $("drawHint").textContent = t; $("drawHint").className = warn ? "warn" : "sub"; };
-  const dates = () => host.bars.map(b => b[0]), week = () => host.opt.period === "week", price = v => v.toLocaleString("ko-KR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const dates = () => host.bars.map(b => b[0]), kind = () => host.opt.period, price = v => v.toLocaleString("ko-KR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const newId = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /* ---- 저장 ---- */
@@ -21,7 +21,8 @@ const Drawing = (() => {
 
   /* ---- 차트에 그리기 ---- */
   function place(x) {     // 저장한 날짜 → 지금 봉 번호
-    const ds = dates(); return x.points.map(p => ({dataIndex: x.tool === "brush" ? DrawCore.brushIndex(ds, p, week()) : DrawCore.toIndex(ds, p.d, week()), value: p.v}));
+    if (kind() === "min") return [{dataIndex: 0, value: x.points[0].v}];
+    const ds = dates(); return x.points.map(p => ({dataIndex: x.tool === "brush" ? DrawCore.brushIndex(ds, p, kind()) : DrawCore.toIndex(ds, p.d, kind()), value: p.v}));
   }
   const hooks = id => ({
     onDrawEnd: e => finish(e.overlay), onRightClick: e => { e.preventDefault?.(); if (drawing) cancel(); },
@@ -32,12 +33,14 @@ const Drawing = (() => {
     if (!chart) return;
     if (drawing || pressing) { later = true; return; }
     later = false; chart.removeOverlay({groupId: GROUP});
-    if (host.bars.length && list.length) chart.createOverlay(list.map(x => ({name: "그림_" + x.tool, id: x.id, groupId: GROUP, paneId: "candle_pane", points: place(x), lock: x.lock, visible: !x.hide, extendData: x, styles: handles(x.color), ...hooks(x.id)})));
+    const min = kind() === "min", shown = min ? list.filter(x => x.tool === "hline") : list;   // 분봉에는 수평선만
+    if (host.bars.length && shown.length) chart.createOverlay(shown.map(x => ({name: "그림_" + x.tool, id: x.id, groupId: GROUP, paneId: "candle_pane", points: place(x), lock: x.lock || min, visible: !x.hide, extendData: x, styles: handles(x.color), ...hooks(x.id)})));
     panel();
   }
   const handles = color => ({point: {color: "#fff", borderColor: color, borderSize: 2, radius: touch ? 8 : 5, activeColor: "#fff", activeBorderColor: color, activeBorderSize: 3, activeRadius: touch ? 10 : 6}});
   function start(k) {
     if (!chart || !host.bars.length) return say("차트 자료가 없어 그릴 수 없습니다.", true);
+    if (kind() === "min") return say("1분봉에서는 새로 그릴 수 없습니다. 일봉에서 그린 수평선은 그대로 보입니다.", true);
     const again = tool === k; cancel(); if (again) return;
     pick(null); closeMemo(); tool = k; drawing = newId();
     chart.createOverlay({name: "그림_" + k, id: drawing, groupId: GROUP, extendData: {id: drawing, tool: k, color: set_.color, width: set_.width, text: "메모"}, styles: handles(set_.color), ...hooks(drawing)});
@@ -45,7 +48,7 @@ const Drawing = (() => {
   }
   function cancel(text = "") { if (drawing) { const id = drawing; drawing = null; tool = null; chart.removeOverlay({id}); if (later) render(); } tool = null; say(text); panel(); }
   function finish(o) {
-    const k = tool, id = drawing, ds = dates(), w = week(); if (!k || o.id !== id) return;
+    const k = tool, id = drawing, ds = dates(), w = kind(); if (!k || o.id !== id) return;
     let pts = o.points.filter(p => Number.isFinite(p.dataIndex) && Number.isFinite(p.value)); const need = DrawCore.도구[k], pane = o.paneId;
     if (pane !== "candle_pane") return drop("위쪽 가격 차트 위에 그려주세요.");
     if (k === "brush") {
@@ -65,7 +68,7 @@ const Drawing = (() => {
   const round = v => Math.round(v * 1e4) / 1e4;
   function moved(id, o) {
     const x = find(id); if (!x) return render();
-    const before = place(x), ds = dates(), w = week(); let changed = false;
+    const before = place(x), ds = dates(), w = kind(); let changed = false;
     const points = o.points.map((p, i) => { const v = Math.abs(p.value - before[i].value) < 1e-9 ? x.points[i].v : round(p.value), same = Math.abs(p.dataIndex - before[i].dataIndex) < 1e-6; if (!same || v !== x.points[i].v) changed = true;
       return same ? {...x.points[i], v} : x.tool === "brush" ? DrawCore.brushPoint(ds, p.dataIndex, v, w) : {d: DrawCore.toDate(ds, p.dataIndex, w), v}; });
     if (!changed) { if (later) render(); return; }
@@ -95,7 +98,7 @@ const Drawing = (() => {
     const 그림 = {
       trend: (x, c) => c.length > 1 ? [line(x, c)] : [],
       hline: (x, [a], b, o) => [line(x, [{x: 0, y: a.y}, {x: b.width, y: a.y}]), label(x, 4, a.y, price(o.points[0].value ?? 0), b.width)],
-      vline: (x, [a], b, o) => { const i = o.points[0].dataIndex; return [line(x, [{x: a.x, y: 0}, {x: a.x, y: b.height}]), ...(Number.isFinite(i) ? [label(x, a.x + 4, b.height - 2, x.points && !pressing ? x.points[0].d : DrawCore.toDate(dates(), i, week()), b.width)] : [])]; },
+      vline: (x, [a], b, o) => { const i = o.points[0].dataIndex; return [line(x, [{x: a.x, y: 0}, {x: a.x, y: b.height}]), ...(Number.isFinite(i) ? [label(x, a.x + 4, b.height - 2, x.points && !pressing ? x.points[0].d : DrawCore.toDate(dates(), i, kind()), b.width)] : [])]; },
       channel: (x, c) => { if (c.length < 2) return []; const [a, b, d] = c, main = line(x, [a, b]); if (!d) return [main];
         const flat = a.x === b.x, dx = flat ? d.x - a.x : 0, dy = flat ? 0 : d.y - (a.y + (b.y - a.y) * (d.x - a.x) / (b.x - a.x)), go = k => [a, b].map(p => ({x: p.x + dx * k, y: p.y + dy * k})), [p, q] = go(1);
         return [{type: "polygon", ignoreEvent: true, attrs: {coordinates: [a, b, q, p]}, styles: {style: "fill", color: x.color + "22"}}, main, line(x, go(1)), {...line(x, go(.5), {size: 1, dash: [5, 5]}), ignoreEvent: true}]; },
@@ -177,6 +180,6 @@ const Drawing = (() => {
     init(h) { host = h; wire(); if (h.chart) { chart = h.chart; } panel(); }, register,
     leave() { if (!chart) return; pressing = false; cancel(); closeMemo(); chart.removeOverlay({groupId: GROUP}); },          // 종목을 바꾸기 직전
     show(t) { if (t !== ticker) { ticker = t; selected = null; list = read(t); log(); } render(); },
-    busy: () => pressing || tool === "brush", get list() { return list; }, get selected() { return selected; }
+    active: () => !!drawing, busy: () => pressing || tool === "brush", get list() { return list; }, get selected() { return selected; }
   };
 })();

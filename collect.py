@@ -67,6 +67,49 @@ def yahoo(symbol, period="2y"):
         return None
 
 
+def yahoo_bars(symbol, interval, period):
+    """1분봉(최근 5일)이나 월봉(상장 뒤 전체). 날짜는 미국 동부 시각. 1분보다 짧은 봉은 제공되지 않음"""
+    r = json.loads(get(f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
+                       f"?{period}&interval={interval}"))["chart"]["result"][0]
+    if r["meta"].get("dataGranularity") != interval:
+        raise ValueError(f"{interval} 대신 {r['meta'].get('dataGranularity')} 을 받음")
+    q, bars, style = r["indicators"]["quote"][0], {}, "%Y-%m-%d %H:%M" if interval == "1m" else "%Y-%m-%d"
+    for i, s in enumerate(r["timestamp"]):
+        row = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
+        if None not in row[:4]:
+            day = dt.datetime.fromtimestamp(s, NY).strftime(style)
+            bars[day] = [day, *(round(x, 4) for x in row[:4]), int(row[4] or 0)]
+    if not bars:
+        raise ValueError("빈 자료")
+    return [bars[d] for d in sorted(bars)]
+
+
+def write_extra(name):
+    """1분봉은 매번, 월봉은 하루 한 번 받음. 받지 못하면 이전에 올린 파일을 그대로 씀"""
+    today = dt.datetime.fromtimestamp(NOW, NY).date().isoformat()
+    for kind, interval, period in (("1m", "1m", "range=5d"), ("1mo", "1mo", f"period1=0&period2={NOW}")):
+        if kind == "1mo" and name in START:     # 합병 전 가격은 쓰지 않으므로 일봉만으로 월봉을 만듦
+            write(f"site/hist/{name}.1mo.json", {"day": today, "stale": False, "bars": []})
+            continue
+        path, old = f"hist/{name}.{kind}.json", None
+        try:
+            if kind == "1mo":
+                try:
+                    old = json.loads(get(f"{SITE}/{path}?t={NOW}")) if SITE else None
+                except Exception:
+                    old = None
+            if not (old and old.get("day") == today and not old.get("stale")):
+                old = {"day": today, "stale": False, "bars": yahoo_bars(name, interval, period)}
+        except Exception as e:
+            print(f"[실패] {name} {kind}: {e!r}")
+            try:
+                old = {**(old or json.loads(get(f"{SITE}/{path}?t={NOW}"))), "stale": True}
+            except Exception:
+                old = None
+        if old:
+            write(f"site/{path}", old)
+
+
 def previous():
     if not SITE:
         return {}
@@ -217,6 +260,8 @@ def main():
             shutil.copytree(folder, f"site/{folder}")
     for name, d in [*got.items(), ("KRW", fx)]:
         write_history(name, d)
+    with ThreadPoolExecutor(5) as pool:
+        list(pool.map(write_extra, tickers))
     write("site/data.json", data)
     write("site/status.json", {"generatedAt": NOW})
 

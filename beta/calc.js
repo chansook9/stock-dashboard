@@ -29,16 +29,23 @@ const Calc = (() => {
     const adx = wilder(plus.map((v, i) => v === null ? null : v + minus[i] ? 100 * Math.abs(v - minus[i]) / (v + minus[i]) : 0), n);
     return plus.map((v, i) => ({plus: v, minus: minus[i], adx: adx[i]}));
   }
-  // 주봉: 그 주의 월요일을 기준으로 묶고, 날짜는 그 주의 마지막 거래일
-  function weekly(b) {
+  // 주봉·월봉·년봉: 같은 주(월요일 기준)·달·해끼리 묶고, 날짜는 그 기간의 마지막 거래일
+  function group(b, kind) {
     const out = []; let key = null;
     for (const x of b) {
-      const d = new Date(x[0] + "T00:00:00Z"), k = d.getTime() - (d.getUTCDay() + 6) % 7 * 864e5;
+      const d = new Date(x[0].slice(0, 10) + "T00:00:00Z"), k = kind === "month" ? x[0].slice(0, 7) : kind === "year" ? x[0].slice(0, 4) : d.getTime() - (d.getUTCDay() + 6) % 7 * 864e5;
       if (k !== key) { key = k; out.push([...x]); }
       else { const w = out.at(-1); w[0] = x[0]; w[2] = Math.max(w[2], x[2]); w[3] = Math.min(w[3], x[3]); w[4] = x[4]; w[5] += x[5]; }
     }
     return out;
   }
-  return {sma, ema, wilder, rsi, macd, boll, obv, atr, dmi, weekly};
+  const weekly = b => group(b, "week");
+  // 10년보다 오래된 달은 따로 받은 월봉(old)으로 채움. 겹치는 달의 종가가 다르면(주식 분할 등) old 를 쓰지 않음
+  function monthly(b, old) {
+    const m = group(b, "month"), first = b[0][0].slice(0, 7), same = m[1] && old?.find(x => x[0].slice(0, 7) === m[1][0].slice(0, 7));
+    if (!same || Math.abs(same[4] / m[1][4] - 1) > .01) return m;
+    const past = old.filter(x => x[0].slice(0, 7) <= first); return past.length ? [...past, ...m.filter(x => x[0].slice(0, 7) > first)] : m;
+  }
+  return {sma, ema, wilder, rsi, macd, boll, obv, atr, dmi, group, weekly, monthly};
 })();
 if (typeof module !== "undefined") module.exports = Calc;
