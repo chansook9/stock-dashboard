@@ -22,7 +22,7 @@ function session() {          // 지금이 장전·정규장·장후·닫힘 중
 const 장외 = {pre: "장전", post: "장후"};
 const 한국시각 = ny => { const u = Date.parse(ny.replace(" ", "T") + ":00Z"), p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23"}).formatToParts(u).map(q => [q.type, +q.value])); return kst((u + (u - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute))) / 1000); };
 function outside(x) {         // 장전·장후 가격 한 줄. 마지막 정규장 종가와 비교
-  const e = x?.ext; if (!e || !장외[e.kind]) return null; const d = e.price / x.bars.at(-1)[4] - 1;
+  const e = CUT ? null : x?.ext; if (!e || !장외[e.kind]) return null; const d = e.price / x.bars.at(-1)[4] - 1;
   return {text: `${장외[e.kind]} $${num(e.price)} ${arrow(d)}${num(Math.abs(d) * 100)}%`, time: 한국시각(e.time), cls: tone(d)};
 }
 const num = (x, d = 2) => x.toLocaleString("ko-KR", {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -282,8 +282,8 @@ function apply(next) {
   const fresh = known ? signals.filter(s => !known.has(s.id)) : [];
   known = new Set([...(known || []), ...signals.map(s => s.id)]);
   selected ??= Object.keys(data.tickers)[0];
-  drawCards(new Set(fresh.map(s => s.ticker))); drawFeed(); drawRules(); drawReport(); if (first) PriceChart.show(selected); else PriceChart.refresh(); Forecast.load();
-  if (fresh.length) { set($("live"), "새 신호: " + fresh.map(s => s.ticker + " " + 종류[s.type].이름).join(", ")); if (sound) beep(); }
+  drawCards(new Set(fresh.map(s => s.ticker))); drawFeed(); drawRules(); drawReport(); if (first) PriceChart.show(selected); else PriceChart.refresh(); Forecast.load(); Mock.update();
+  if (fresh.length && !CUT) { set($("live"), "새 신호: " + fresh.map(s => s.ticker + " " + 종류[s.type].이름).join(", ")); if (sound) beep(); }
 }
 function beep() {
   audio ??= new AudioContext(); audio.resume();
@@ -311,6 +311,6 @@ document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => { tab
 function goTab(k) { tab = k; drawTabs(); }
 $("tabs").onkeydown = e => { const m = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (!m) return; const l = [...document.querySelectorAll("#tabs button")].filter(b => b.offsetParent), i = l.findIndex(b => b.dataset.go === tab), n = l[(i + m + l.length) % l.length]; n.click(); n.focus(); };
 wide.addEventListener("change", drawTabs); drawTabs();
-PriceChart.init();
+Mock.init(); PriceChart.init();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
 drawPension(); check(); setInterval(check, 설정.확인주기_초 * 1000);

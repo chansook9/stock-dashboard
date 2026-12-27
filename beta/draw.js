@@ -130,7 +130,7 @@ const Drawing = (() => {
   /* ---- 파일 ---- */
   function exportFile() {
     if (memoFor) closeMemo(); const drawings = {}; let n = 0;
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("그림.v1.")) { const t = k.slice(6), l = read(t); if (l.length) { drawings[t] = l; n += l.length; } } } } catch { /* 저장이 막힌 브라우저 */ }
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("그림.v1.") && !k.startsWith("그림.v1.재생.")) { const t = k.slice(6), l = read(t); if (l.length) { drawings[t] = l; n += l.length; } } } } catch { /* 저장이 막힌 브라우저 */ }
     if (ticker && list.length && !drawings[ticker]) { drawings[ticker] = list; n += list.length; }
     if (!n) return say("내보낼 그림이 없습니다.");
     const a = document.createElement("a"), now = new Date(), url = URL.createObjectURL(new Blob([JSON.stringify({type: "stock-dashboard-drawings", version: 1, savedAt: now.toISOString(), drawings})], {type: "application/json"}));

@@ -10,7 +10,7 @@ const Forecast = (() => {
   /* ---- 자료 준비: 마감된 봉만 사용 ---- */
   const wday = d => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7, monday = d => Date.parse(d + "T00:00:00Z") - wday(d) * 864e5;
   function closed(bars) { return bars.filter(b => b[0] <= data.market.lastDone); }
-  function weekClosed(bars) { const w = Calc.weekly(bars), last = w.at(-1)?.[0], today = nyDate(data.generatedAt * 1000); if (last && wday(last) !== 4 && wday(today) < 5 && monday(today) === monday(last)) w.pop(); return w; }
+  function weekClosed(bars) { const w = Calc.weekly(bars), last = w.at(-1)?.[0], today = CUT ?? nyDate(data.generatedAt * 1000); if (last && wday(last) !== 4 && wday(today) < 5 && monday(today) === monday(last)) w.pop(); return w; }
   const pack = (t, bars) => { const d = closed(bars), w = weekClosed(d); return {day: {t, b: d, x: Prob.scores(d, "day")}, week: {t, b: w, x: Prob.scores(w, "week")}}; };
   const rest = () => new Promise(r => setTimeout(r, 0));
   async function load_() {
@@ -18,7 +18,7 @@ const Forecast = (() => {
     const work = async () => { for (let t; (t = names.shift());) { try { const r = await load(`${ROOT}hist/${t}.json?v=${data.generatedAt}`); if (!r.bars?.length) throw new Error("빈 자료"); got[t] = pack(t, r.bars); } catch (e) { console.error(e); missing.push(t); } done++; if (!pool.day.length) $("probDate").textContent = `과거 자료를 모으는 중입니다. (${done}/${Object.keys(data.tickers).length})`; await rest(); } };
     loadLedger(); await Promise.all([work(), work(), work(), work()]);
     const list = Object.keys(data.tickers).filter(t => got[t]).map(t => got[t]); state = "done"; loadedFor = missing.length > 5 ? null : day;     // 많이 빠졌으면 다음 확인 때 다시 시도
-    if (list.length) { pool = {day: list.map(x => x.day), week: list.map(x => x.week)}; cache.clear(); tests.clear(); } draw(); test(); loadMonths("SPY"); if (ticker) loadMonths(ticker);
+    if (list.length) { pool = {day: list.map(x => x.day), week: list.map(x => x.week)}; cache.clear(); tests.clear(); } draw(); test(); loadMonths("SPY"); if (ticker) loadMonths(ticker); Mock.update();
   }
   function show(t, bars) {
     const same = t === ticker && mine && bars && mine.last === closed(bars).at(-1)?.[0]; ticker = t; if (!same) { mine = bars ? {...pack(t, bars), last: closed(bars).at(-1)?.[0]} : null; cache.clear(); votesCache = {}; focusAt = null; if (bars) loadMonths(t); }
@@ -54,7 +54,7 @@ const Forecast = (() => {
   }
   const 최소구간 = 10; let months = new Map();
   async function loadMonths(t) { if (months.has(t)) return; months.set(t, null); try { const r = await load(`${ROOT}hist/${t}.1mo.json?v=${data.generatedAt}`); months.set(t, r.bars ?? []); } catch (e) { console.error(e); months.set(t, []); } draw(); }
-  const hold = (t, k) => { const d = t === ticker ? mine?.day.b : pool.day.find(q => q.t === t)?.b, old = months.get(t); return d?.length && old ? Prob.holding(Calc.monthly(d, old).slice(0, -1), k) : null; };
+  const hold = (t, k) => { const d = t === ticker ? mine?.day.b : pool.day.find(q => q.t === t)?.b.filter(q => !CUT || q[0] <= CUT), old = months.get(t); return d?.length && old ? Prob.holding(Calc.monthly(d, old).slice(0, -1), k) : null; };
   function year() {
     const k = "1년 들고 있었다면", h = hold(ticker, 12); if (!h) return tile(k, "–", "계산 중"); if (h.gaps < 최소구간) return tile(k, "자료 부족", `상장 뒤 ${h.gaps}년치뿐`, "", null, true);
     return tile(k, [p0(h.up), make("small", "", "올랐음")], `최악 ${pct(h.worst, 0)} · ${h.gaps}년치`, "", gauge(h.up, null, ""));
@@ -74,7 +74,7 @@ const Forecast = (() => {
     $("probLongNote").textContent = "상장 뒤 월말 가격으로 셌고 배당은 넣지 않았습니다. 겹치지 않는 구간이 10개보다 적으면 비율을 보여주지 않습니다. 과거에 많이 올랐다고 앞으로도 같다는 뜻은 아닙니다.";
     const why = r?.at[1]?.why; $("probWhy").replaceChildren(...(r ? [...reasons(kind, r.i).map(t => li(t)), ...(why ? [li("보류한 이유: " + why, "warn")] : [])] : []));
     const i = r?.i ?? mine[kind].b.length - 1, v = votes(kind).v; $("probVote").replaceChildren(...Prob.지표이름.map((n, k) => li(`${n}: ${v[k][i] > 0 ? "▲ 최근 강세로 바뀜" : v[k][i] < 0 ? "▼ 최근 약세로 바뀜" : "– 최근 5봉 안에 바뀌지 않음"}`, v[k][i] > 0 ? "up" : v[k][i] < 0 ? "down" : "")));
-    const f = data.insider[ticker]; $("probIns").textContent = !f ? "해당 없음: ETF이거나 회사 번호가 등록되지 않은 종목입니다." : `최근 45일 ${f.filings.reduce((a, q) => a + q.count, 0)}건. 차트 아래쪽의 '내' 표시를 누르면 원문으로 연결됩니다. 이 자료에는 매수·매도 구분이 없어 판단 점수에는 넣지 않습니다.`;
+    const f = data.insider[ticker]; $("probIns").textContent = CUT ? "과거 재생 중에는 표시하지 않습니다." : !f ? "해당 없음: ETF이거나 회사 번호가 등록되지 않은 종목입니다." : `최근 45일 ${f.filings.reduce((a, q) => a + q.count, 0)}건. 차트 아래쪽의 '내' 표시를 누르면 원문으로 연결됩니다. 이 자료에는 매수·매도 구분이 없어 판단 점수에는 넣지 않습니다.`;
   }
   let votesCache = {};
   function votes(kind) { return votesCache[kind] ??= {v: Prob.votes(mine[kind].b, mine[kind].x), list: Prob.agree(mine[kind].b, mine[kind].x)}; }
@@ -153,7 +153,7 @@ const Forecast = (() => {
 
   /* ---- 이 종목 검증: 화면이 멈추지 않게 나눠서 계산 ---- */
   async function test() {
-    const run = ++testRun; if (!mine || !pool.day.length) { $("probTest").replaceChildren(); $("probTestNote").textContent = state === "done" ? "자료를 받지 못해 검증하지 못했습니다." : ""; return; }
+    const run = ++testRun; if (CUT) return; if (!mine || !pool.day.length) { $("probTest").replaceChildren(); $("probTestNote").textContent = state === "done" ? "자료를 받지 못해 검증하지 못했습니다." : ""; return; }
     fill($("probAll"), ["기준", "구매 판단", "오른 비율 (아무 날)", "평균 (아무 날)", "보유를 이긴 종목"], 전체검증.map(([a, n, u, b, m, q, w]) => [{text: a}, {text: n.toLocaleString("ko-KR") + "번"}, {text: `${u}% (${b}%)`}, {text: `${pct(m)} (${pct(q)})`}, {text: `${w}/19`}]));
     const key = ticker + loadedFor; if (!tests.has(key)) {
       $("probTestNote").textContent = "검증을 계산하는 중입니다."; $("probTest").replaceChildren(); const m = mine, P = pool, out = []; await new Promise(r => setTimeout(r, 400));
@@ -166,5 +166,8 @@ const Forecast = (() => {
     const win = out.filter(([, r]) => r.net > r.hold).length; $("probTestNote").textContent = one ? `${one.from} ~ ${one.to}. '구매 우세'일 때만 사서 정한 기간 뒤에 판 결과입니다. ${win ? `4가지 중 ${win}가지가 그냥 보유보다 나았습니다.` : "4가지 모두 그냥 보유보다 못했습니다."}` : "검증할 만큼 자료가 쌓이지 않았습니다.";
   }
   $("verdict").onclick = () => { goTab("prob"); if (innerWidth <= 1180) $("tabs").scrollIntoView({block: "start", behavior: "smooth"}); };
-  return {register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, unpin, get pinned() { return !!pinned; }, get line() { return line; }, get missing() { return missing; }};
+  // 모의투자가 쓰는 자료: 마감된 일봉 전체, 그날의 20거래일 예측
+  const entry = t => pool.day.find(q => q.t === t) ?? null, bars_ = t => entry(t)?.b ?? null;
+  function app(t, day) { const d = entry(t); if (!d) return null; const i = Prob.before(d.b, day); if (i < 0 || !d.x.s[i]) return null; const a = Prob.at(pool.day, d.x.s[i], day, 20); return a.n >= Prob.기준.최소사례 ? {p: a.p, base: a.base} : null; }
+  return {entry, bars: bars_, app, register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, unpin, get pinned() { return !!pinned; }, get line() { return line; }, get missing() { return missing; }};
 })();

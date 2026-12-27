@@ -101,6 +101,11 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
 @media (min-width:1181px){#feed{max-height:860px}}
 @media (max-width:1180px){#app{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart" "side" "more";gap:0}#rail{display:none}#drawOpen{display:block}#tools{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px}#tools button{white-space:nowrap;font-size:14px;min-height:40px;padding:5px 10px}#tools hr{border:0;border-left:1px solid var(--line);margin:4px 2px}#tabs .m{display:block}#more>[data-tab]{display:none}#more>[data-tab].on{display:block}}
 @media (max-width:520px){#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card{padding:10px}.card .p{font-size:22px}.card .c{font-size:15px}header,#app,footer{padding-left:8px;padding-right:8px}.panel{padding:10px}#ohlc{font-size:13px;gap:0;justify-content:space-between;letter-spacing:-.3px}button.small{padding:5px 8px;min-height:40px}h1{font-size:18px}header{padding-top:10px}#verdict{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.tile{padding:7px 8px;letter-spacing:-.4px}.tile .v.long{font-size:16px}#topbar{gap:6px 10px}#qPrice{font-size:24px}#qChange{font-size:15px}#controls{margin:0;width:100%;justify-content:space-between;gap:4px}#controls .seg button{padding:5px 7px;font-size:13px}#menu{position:static}#menu summary{padding:8px 8px;font-size:13px}#menuCount{display:none}#topbar{position:relative}#menuBox{left:0;right:0;width:auto}#drawOpen{font-size:13px}#legend{font-size:13px;gap:2px 10px}#bottombar .seg button{padding:5px 8px;font-size:13px}#latest{padding:5px 9px}header .row{gap:4px 10px}header select,header button{font-size:13px;padding:4px 6px;min-height:40px}#stamp,#checked{font-size:13px}#pick{max-width:110px}}
+#replayBar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:-4px 0 10px;padding:8px 12px;border:2px solid var(--warn);border-radius:10px}#replayMsg{flex-basis:100%;font-size:14px}#replayMsg:empty,#mock p:empty{display:none}.replay .now,.replay [data-period=min]{display:none!important}
+.replay [data-tab]:not([data-tab=prob]):not([data-tab=order])>*{display:none!important}.replay [data-tab]:not([data-tab=prob]):not([data-tab=order])::before{content:"과거 재생 중에는 뒤 날짜의 정보가 보이지 않도록 가렸습니다.";color:var(--sub)}
+@media (min-width:1181px){.replay #more{display:none}}
+#mock h3{font-size:16px;margin:20px 0 6px}#mock ul{margin:6px 0;padding-left:18px;font-size:14px}#mkPass,#mkCheck,#mkPend{list-style:none;padding:0!important}#mock li{margin:4px 0}#mock table{font-size:13px}#mock th,#mock td{padding:6px 4px}#mkPick{min-width:0;flex:1 1 200px;font-size:14px}#mkRet{font-size:26px}#mkMoney{font-size:14px}#mock .sub{font-size:13px;margin:6px 0}#mock .me{font-weight:700}#mkLog td:last-child{white-space:normal;min-width:180px;text-align:left}
+#mkForm,#mkOrder{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:12px}#mkOrder h3{margin:0 0 6px}#mkOrder .seg{display:flex;margin:8px 0}#mkOrder .seg button{flex:1}#mkForm label,#mkOrder>label,#mkExitRow label,#mkAmountRow label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:14px}#mock input:not([type=radio]),#mock textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:40px;width:190px;min-width:0}#mock textarea{width:100%}#mkWhy{flex:1}#mock label select{width:190px}#mkAmountRow{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center}#mkAmountRow label{flex:1}#mkAmount{width:130px!important}#mkExitRow .small,#mkMost{display:block;margin-left:auto}#mock fieldset{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:4px 10px 8px;font-size:14px}#mock fieldset label{display:inline-flex;gap:6px;align-items:center;margin-right:12px;min-height:36px}#mkSend,#mkForm>button{width:100%;font-weight:700}
 </style>
 </head>
 <body>
@@ -122,6 +127,7 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
     <button data-draw="trend">추세선</button><button data-draw="hline">수평선</button><button data-draw="vline">수직선</button><button data-draw="channel">채널</button><button data-draw="fibo">피보나치</button><button data-draw="brush">브러시</button><button data-draw="memo">메모</button>
     <hr><button id="magnet" title="점이 가까운 고가나 저가에 붙습니다">자석</button><button id="undo" title="Ctrl+Z" disabled>되돌리기</button><button id="redo" title="Ctrl+Y" disabled>다시</button><button id="clearAll" disabled>전체 <span style="white-space:nowrap">삭제</span></button></div></nav>
   <section class="panel" id="chartPanel">
+    <div id="replayBar" hidden><b>과거 재생</b> <span id="replayDate"></span><div class="bar" style="margin:0"><button class="small" id="replayNext">하루 뒤 ▶</button><button class="small" id="replayFive" title="체결되면 그날 멈춥니다">5일 뒤 ▶▶</button><button class="small" id="replayExit">최신 화면으로</button></div><div id="replayMsg" role="status"></div></div>
     <div id="topbar"><select id="pick" aria-label="종목"></select><div id="quote"><b id="qPrice">–</b><span id="qChange"></span></div><span id="ext" class="ext"></span>
       <div class="bar" id="controls"><span class="seg" id="periods"></span><details id="menu"><summary>지표·표시 <span id="menuCount"></span></summary><div id="menuBox"><b>이동평균선</b><div class="bar" id="indiMa"></div><b>보조지표</b><div class="bar" id="indiSub"></div><b>차트 표시</b><div class="bar" id="indiShow"></div><p id="limit" class="warn" role="status"></p></div></details><button class="small" id="drawOpen" aria-pressed="false">그리기</button></div></div>
     <div id="drawSlot" hidden></div>
@@ -140,21 +146,21 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
     <details><summary>최근 20개 봉을 표로 보기</summary><div class="scroll"><table id="table"></table></div></details>
   </section>
   <div id="right">
-    <div id="tabs" role="tablist"><button class="m" role="tab" data-go="stocks">종목</button><button role="tab" data-go="prob">확률</button><button role="tab" data-go="feed">신호</button><button role="tab" data-go="report">단타 보고서</button><button role="tab" data-go="order">모의주문</button><button class="m" role="tab" data-go="rules">매수 기준</button><button class="m" role="tab" data-go="pension">연금저축</button></div>
+    <div id="tabs" role="tablist"><button class="m" role="tab" data-go="stocks">종목</button><button role="tab" data-go="prob">확률</button><button role="tab" data-go="feed">신호</button><button role="tab" data-go="report">단타 보고서</button><button role="tab" data-go="order">모의투자</button><button class="m" role="tab" data-go="rules">매수 기준</button><button class="m" role="tab" data-go="pension">연금저축</button></div>
     <div id="side">
       <section class="panel" data-tab="prob"><h2>오를 확률과 범위</h2>
-        <p class="warn" style="margin:0 0 8px;font-size:14px"><b>참고만 하세요.</b> 2023~2026년 검증에서 이 "구매" 판단대로 사고판 쪽이 그냥 보유한 쪽보다 나았던 종목은 19개 중 1개였습니다.</p>
+        <p class="warn now" style="margin:0 0 8px;font-size:14px"><b>참고만 하세요.</b> 2023~2026년 검증에서 이 "구매" 판단대로 사고판 쪽이 그냥 보유한 쪽보다 나았던 종목은 19개 중 1개였습니다.</p>
         <p class="sub" id="probDate" style="margin:0 0 6px">과거 자료를 모으는 중입니다.</p>
         <div class="scroll"><table id="probTable"></table></div>
         <h3>오래 들고 있으면</h3><div class="scroll"><table id="probLong"></table></div><p class="sub" id="probLongNote"></p>
-        <h3>예측 장부</h3><p id="ledger" style="margin:0;font-size:14px">아직 기록이 없습니다.</p><div class="scroll"><table id="ledgerTable"></table></div>
+        <div class="now"><h3>예측 장부</h3><p id="ledger" style="margin:0;font-size:14px">아직 기록이 없습니다.</p><div class="scroll"><table id="ledgerTable"></table></div></div>
         <h3>근거 3가지</h3><ul id="probWhy"></ul>
         <h3>보조지표 5개의 방향</h3><ul id="probVote"></ul>
         <h3>내부자 공시</h3><p id="probIns" style="margin:0;font-size:14px"></p>
-        <h3>이 종목 검증 (2023년 이후)</h3><div class="scroll"><table id="probTest"></table></div><p class="sub" id="probTestNote"></p>
+        <div class="now"><h3>이 종목 검증 (2023년 이후)</h3><div class="scroll"><table id="probTest"></table></div><p class="sub" id="probTestNote"></p>
         <h3>19개 종목 전체 검증</h3><div class="scroll"><table id="probAll"></table></div>
         <h3>예측선은 실제와 얼마나 비슷했나</h3><div class="scroll"><table id="probPath"></table></div>
-        <p class="sub">선의 방향과 모양은 믿기 어렵습니다. 방향 적중 58.9%는 신호를 보지 않고 평소 평균으로 그린 선과 같은 값입니다. 쓸 만한 것은 <b>범위</b>입니다. 약세 전환 뒤에도 오른 경우가 더 많았습니다. 커서 예측은 기간이 겹치는 날을 포함해 셌습니다.</p>
+        <p class="sub">선의 방향과 모양은 믿기 어렵습니다. 방향 적중 58.9%는 신호를 보지 않고 평소 평균으로 그린 선과 같은 값입니다. 쓸 만한 것은 <b>범위</b>입니다. 약세 전환 뒤에도 오른 경우가 더 많았습니다. 커서 예측은 기간이 겹치는 날을 포함해 셌습니다.</p></div>
         <details><summary>계산 방법</summary><ul>
           <li>예측선과 90% 범위는 종목마다 다른 흔들림(ATR)에 맞춰 넓히거나 좁힙니다. 90% 범위는 비슷한 과거의 가장 낮은 5%와 가장 높은 5%를 뺀 구간입니다.</li>
           <li>예측 장부는 마감 뒤 그날 예측을 저장하고 20거래일 뒤 채점합니다. 저장한 예측은 고치지 않으며, 바뀌면 GitHub에 기록이 남습니다.</li>
@@ -182,7 +188,50 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
   <p class="sub">시장 몫은 평소 SPY와 함께 움직인 정도로 나눈 추정입니다. 뉴스 원인은 아직 분석하지 않습니다.</p>
   <h3>5. 문제와 개선할 점</h3><ul id="repFix"></ul>
 </section>
-      <section class="panel" data-tab="order"><h2>모의주문</h2><p>모의투자는 4단계에서 추가합니다. 실제 주문 기능은 넣지 않습니다.</p></section>
+      <section class="panel" data-tab="order" id="mock"><h2>모의투자</h2>
+        <div class="badge">모의투자 · 실제 주문은 나가지 않습니다</div>
+        <div class="bar"><select id="mkPick" aria-label="대회 고르기" hidden></select><button class="small" id="mkNew" disabled>새 대회</button><button class="small" id="mkView" hidden></button></div>
+        <p id="mkWait" class="sub"></p><p id="mkSaved" class="warn"></p>
+        <form id="mkForm" hidden>
+          <label>방식 <select id="mkMode"><option value="live">실전 (최신 자료)</option><option value="replay">과거 재생 (하루씩)</option></select></label>
+          <label>대표 종목 <select id="mkMain"></select></label>
+          <div id="mkStartRow" hidden><label>시작일 <input type="date" id="mkStart"></label><button type="button" class="small" id="mkRandom">아무 날이나</button></div>
+          <label>기간 <select id="mkMonths"><option value="1">1개월</option><option value="3" selected>3개월</option><option value="6">6개월</option></select></label>
+          <label>시작 자금(원) <input type="number" id="mkCapital" value="500000" step="any" inputmode="numeric" list="mkCaps"><datalist id="mkCaps"><option value="500000"></option><option value="10000000"></option></datalist></label>
+          <p class="sub">50만 원이면 승인한 원칙의 1만 원·5만 원 한도와 똑같습니다. 다른 금액이면 같은 비율(2%·10%)로 맞춥니다.</p>
+          <details><summary>비용 설정 (숫자는 모두 예시)</summary>
+            <label>매매 수수료 % <input type="number" id="mkFee" value="0.1" step="any"></label><label>환전 비용 % <input type="number" id="mkFxc" value="0.1" step="any"></label><label>체결 차이 % <input type="number" id="mkSlip" value="0.05" step="any"></label><label>환율(원) <input type="number" id="mkFx" placeholder="비우면 그날 자료" step="any"></label>
+            <p class="sub">살 때와 팔 때 각각 붙습니다. 이용하는 증권사의 실제 비용으로 바꿔주세요.</p></details>
+          <p id="mkFormNote" class="sub" role="status"></p><button>대회 시작</button></form>
+        <div id="mkBody" hidden>
+          <div class="row" style="margin-top:10px"><b id="mkRet">–</b><span id="mkMoney"></span></div><p class="sub" id="mkWhen"></p>
+          <div id="mkHalt" hidden><p class="warn" id="mkHaltText"></p><form id="mkReview"><textarea id="mkReviewText" maxlength="500" rows="3" aria-label="검토 내용" placeholder="왜 잃었나, 어떤 원칙을 고칠까"></textarea><button>검토를 적고 다시 시작</button><p id="mkReviewMsg" class="warn" role="status"></p></form></div>
+          <div class="scroll"><table id="mkHold"></table></div>
+          <p class="warn" id="mkShut"></p>
+          <form id="mkOrder"><h3>기록하기</h3><b id="mkNow"></b>
+            <span class="seg"><button type="button" data-side="buy">매수</button><button type="button" data-side="sell">매도</button><button type="button" data-side="watch">관망</button></span>
+            <label id="mkTypeRow">방식 <select id="mkType"></select></label>
+            <label id="mkPriceRow"><span id="mkPriceName">지정가 $</span> <input type="number" id="mkPrice" step="any" inputmode="decimal"></label>
+            <div id="mkExitRow"><label>손절가 $ <input type="number" id="mkStop" step="any" inputmode="decimal"></label><button type="button" class="small" id="mkLow"></button><label>목표가 $ <input type="number" id="mkTarget" step="any" inputmode="decimal"></label><button type="button" class="small" id="mkUp"></button></div>
+            <div id="mkAmountRow"><label>금액·수량 <input type="number" id="mkAmount" step="any" inputmode="decimal"></label><select id="mkUnit" aria-label="단위"></select><button type="button" class="small" id="mkMost" hidden></button></div>
+            <label>이유 <input id="mkWhy" maxlength="100" placeholder="왜 하는지 한 줄" autocomplete="off"></label>
+            <fieldset><legend>20거래일 뒤 이 종목은?</legend><label><input type="radio" name="mkGuess" value="up"> 오른다</label><label><input type="radio" name="mkGuess" value="down"> 내린다</label><label><input type="radio" name="mkGuess" value="unsure"> 모르겠다</label></fieldset>
+            <ul id="mkCheck"></ul><button id="mkSend">기록</button><p id="mkDone" class="ok" role="status"></p></form>
+          <div id="mkPendBox" hidden><h3>기다리는 주문</h3><ul id="mkPend"></ul></div>
+          <h3>순위</h3><table id="mkRank"></table>
+          <p class="sub">봇은 대표 종목에 강세 전환이 나오면 전액을 사고 약세 전환이 나오면 모두 팝니다. 원칙대로 조금씩 사면 나는 대부분 현금이므로, 순위보다 아래의 "같은 기간 SPY"를 보세요.</p>
+          <h3>내 성적</h3><table id="mkStat"></table>
+          <h3>실제 돈으로 시작할 조건</h3><ul id="mkPass"></ul><p class="sub">실전 대회만 모아서 셉니다. 과거 재생은 이미 아는 결과가 섞일 수 있어 뺍니다. 모두 채워도 실력이 증명된 것은 아니며, 작은 돈으로 시작할 최소 조건입니다.</p>
+          <details><summary>주문 기록과 판 기록</summary><div class="scroll"><table id="mkLog"></table></div><h3>판 기록</h3><div class="scroll"><table id="mkExit"></table></div></details>
+          <details><summary>계산 방법</summary><ul>
+            <li>시장가는 다음 거래일 시가에 체결합니다. 지정가와 손절가는 그 가격에 닿아야 체결하고, 가격을 넘어 열리면 시가로 체결합니다.</li>
+            <li>하루에 손절가와 목표가에 모두 닿으면 손절을 먼저 봅니다. 산 뒤에는 손절가를 바꿀 수 없습니다.</li>
+            <li>산 지 60거래일이 되면 그날 시가에 모두 팝니다. 1주보다 작은 수량도 살 수 있습니다.</li>
+            <li>환율은 거래 전날 자료를 씁니다. 배당과 세금은 넣지 않았습니다.</li>
+            <li>시가로 체결하므로 "밤 11시 35분 이후 주문" 원칙은 점검하지 못합니다. 추격매수는 5거래일 새 10% 넘게 오른 뒤 사는 것으로 셉니다.</li></ul></details>
+          <div class="bar"><button class="small" id="mkCsv">CSV 받기</button><button class="small" id="mkDelete">이 대회 지우기</button></div></div>
+        <details><summary>백업</summary><p class="sub">기록은 이 기기의 이 브라우저에만 저장됩니다. 사이트 데이터를 지우면 사라지고, 아이폰 사파리는 오래 열지 않으면 스스로 지울 수 있습니다. 가끔 백업 파일을 받아두세요.</p>
+          <div class="bar"><button class="small" id="mkBackup">백업 받기</button><button class="small" id="mkRestore">백업 불러오기</button><input type="file" id="mkFile" accept=".json,application/json" hidden></div><p id="mkFileMsg" class="sub" role="status"></p></details></section>
     </div>
   </div>
   <div id="more">
@@ -224,6 +273,8 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
 <script src="forecast.js"></script>
 <script src="draw-core.js"></script>
 <script src="draw.js"></script>
+<script src="contest.js"></script>
+<script src="mock.js"></script>
 <script src="chart.js"></script>
 <script src="app.js"></script>
 </body>
