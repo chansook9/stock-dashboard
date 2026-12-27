@@ -94,7 +94,7 @@ const PriceChart = (() => {
     catch (e) { console.error(e); fallback = "short"; return data.tickers[t]?.bars ?? null; }
   }
   async function show(t) {          // 종목 바꾸기
-    const my = ++asked; ticker = t; $("pick").value = t; message("불러오는 중입니다.");
+    const my = ++asked; ticker = t; $("pick").value = t; message("불러오는 중입니다."); Drawing.leave();
     const got = await fetchBars(t); if (my !== asked) return;
     daily = got; focus = null;
     if (!daily) { bars = []; note(); head(); table(); return message(`${t}: 데이터 없음. 시세를 받지 못했습니다.`); }
@@ -109,7 +109,7 @@ const PriceChart = (() => {
     if (same && push && old.at(-1)[0] === bars[old.length - 1][0]) for (const b of bars.slice(old.length - 1)) push(toK(b)); else { chart.resetData(); fit(); }
     after(false);
   }
-  function after(refit) { indicators(); if (refit) fit(); marks(); head(); note(); table(); }
+  function after(refit) { indicators(); if (refit) fit(); marks(); Drawing.show(ticker); head(); note(); table(); }
 
   function marks() {
     chart.removeOverlay({groupId: "신호"});
@@ -162,7 +162,7 @@ const PriceChart = (() => {
       if (opt.sub.includes(k)) opt.sub = opt.sub.filter(x => x !== k); else if (opt.sub.length >= 2) { $("limit").textContent = "아래쪽 지표는 2개까지 켤 수 있습니다. 하나를 먼저 꺼주세요."; return; } else opt.sub = [...opt.sub, k];
       $("limit").textContent = ""; paint(); indicators(); }; });
     row("indis", ["매수·매도 표시"], (b, k) => { b.id = "sig"; b.textContent = k; b.onclick = () => { opt.sig = !opt.sig; paint(); marks(); }; });
-    const restyle = () => { paint(); chart?.setStyles(styles()); if (chart && daily) { indicators(); marks(); } };
+    const restyle = () => { paint(); chart?.setStyles(styles()); if (chart && daily) { indicators(); marks(); Drawing.show(ticker); } };
     $("theme").onchange = e => { opt.theme = e.target.value; restyle(); }; $("colors").onchange = e => { opt.colors = e.target.value; restyle(); };
     $("zoomIn").onclick = () => chart?.zoomAtCoordinate(1.25); $("zoomOut").onclick = () => chart?.zoomAtCoordinate(.8); $("latest").onclick = () => chart?.scrollToRealTime();
     paint();
@@ -170,8 +170,8 @@ const PriceChart = (() => {
 
   function init() {
     buttons();
-    if (typeof klinecharts === "undefined") { message("차트 프로그램을 불러오지 못했습니다. 새로고침해 주세요. 가격과 신호는 아래에서 볼 수 있습니다."); return false; }
-    register();
+    if (typeof klinecharts === "undefined") { message("차트 프로그램을 불러오지 못했습니다. 새로고침해 주세요. 가격과 신호는 아래에서 볼 수 있습니다."); Drawing.init(self); return false; }
+    register(); Drawing.register();
     chart = klinecharts.init("kline", {timezone: "Etc/UTC", styles: styles(), layout: {barSpaceLimit: {min: .1, max: 60}},
       formatter: {formatBigNumber: v => 큰수(+v), formatDate: ({timestamp, type}) => type === "xAxis" ? day(timestamp).slice(2, 7).replace("-", ".") : day(timestamp)}});
     if (!chart) { message("이 브라우저에서는 차트를 그릴 수 없습니다."); return false; }
@@ -186,7 +186,7 @@ const PriceChart = (() => {
       }
       return out; }});
     chart.setDataLoader({getBars: ({type, callback}) => callback(type === "init" ? bars.map(toK) : [], false), subscribeBar: ({callback}) => { push = callback; }, unsubscribeBar: () => { push = null; }});
-    chart.setPeriod({type: opt.period, span: 1});
+    chart.setPeriod({type: opt.period, span: 1}); Drawing.init(self);
     chart.subscribeAction("onCrosshairChange", c => { const i = typeof c?.x === "number" ? chart.convertFromPixel([{x: c.x}], {paneId: "candle_pane"})[0]?.dataIndex : null; focus = i == null ? null : Math.max(0, Math.min(bars.length - 1, i)); head(); });
     $("kline").addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { focus = null; head(); } });
     $("kline").onkeydown = e => { const m = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (m && bars.length) { e.preventDefault(); focus = Math.max(0, Math.min(bars.length - 1, (focus ?? bars.length - 1) + m)); head(); } };
@@ -194,7 +194,7 @@ const PriceChart = (() => {
     let touch = null;
     $("kline").addEventListener("touchstart", e => { touch = e.touches.length === 1 && focus === null ? {x: e.touches[0].clientX, y: e.touches[0].clientY, page: null} : null; }, {passive: true, capture: true});
     window.addEventListener("touchmove", e => {
-      if (!touch) return; if (e.touches.length !== 1) { touch = null; return; }
+      if (!touch) return; if (Drawing.busy()) { touch = null; return; } if (e.touches.length !== 1) { touch = null; return; }
       const {clientX: x, clientY: y} = e.touches[0], dy = y - touch.y;
       if (touch.page === null && Math.hypot(x - touch.x, dy) > 6) touch.page = Math.abs(dy) > Math.abs(x - touch.x) * 1.2;
       if (touch.page) { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); window.scrollBy(0, -dy); touch.y = y; }
@@ -203,5 +203,6 @@ const PriceChart = (() => {
     let w = 0; new ResizeObserver(() => { const now = $("kline").clientWidth; if (now && now !== w) { w = now; size(); if (daily) { fit(); head(); } } }).observe($("kline"));
     return true;
   }
-  return {init, show: t => chart && show(t), refresh: () => chart && refresh(), note, get chart() { return chart; }, get bars() { return bars; }, get opt() { return opt; }};
+  const self = {init, show: t => chart && show(t), refresh: () => chart && refresh(), note, get chart() { return chart; }, get bars() { return bars; }, get opt() { return opt; }, get colors() { return pal(); }};
+  return self;
 })();

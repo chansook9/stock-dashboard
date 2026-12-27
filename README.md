@@ -8,7 +8,7 @@
 |---|---|
 | 신호 기준 숫자, 화면 | `index.html` (맨 위 `설정`) |
 | 종목 | `tickers.txt` (내부자 공시도 보려면 `collect.py` 의 `CIK` 에 회사 번호 추가) |
-| 시험판 화면 | `beta/` (차트 `chart.js`, 지표 계산 `calc.js`, 나머지 `app.js`) |
+| 시험판 화면 | `beta/` (차트 `chart.js`, 지표 계산 `calc.js`, 직접 그리기 `draw.js`와 `draw-core.js`, 나머지 `app.js`) |
 | 이전 화면 백업 | `backup/` |
 | 수집 시간 | `.github/workflows/update.yml` |
 
