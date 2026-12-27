@@ -55,7 +55,7 @@ const PriceChart = (() => {
     klinecharts.registerFigure({name: "딱지", checkEventOn: (p, a) => Math.abs(p.x - a.x) <= Math.max(16, a.w / 2) && Math.abs(p.y - a.y) <= 15,
       draw: (ctx, a, s) => { ctx.save(); ctx.fillStyle = s.back; ctx.strokeStyle = s.edge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(a.x - a.w / 2, a.y - 9, a.w, 18, 5); ctx.fill(); ctx.stroke(); ctx.fillStyle = s.color; ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(a.text, a.x, a.y + .5); ctx.restore(); }});
     klinecharts.registerOverlay({...common, name: "합의표시", createPointFigures: ({overlay, coordinates: [{x, y}], bounding}) => { const buy = overlay.extendData === "buy", p = pal(), c = buy ? p.up : p.down, Y = Math.max(12, Math.min(bounding.height - 12, y + (buy ? 26 : -26)));
-      return [{type: "line", ignoreEvent: true, attrs: {coordinates: [{x, y: y + (buy ? 4 : -4)}, {x, y: Y + (buy ? -9 : 9)}]}, styles: {color: c, size: 2, style: "solid"}}, {type: "딱지", attrs: {x, y: Y, w: 34, text: buy ? "매수" : "매도"}, styles: {back: c, edge: p.panel, color: opt.theme === "dark" ? "#0b0e13" : "#fff"}}]; }});
+      return [{type: "line", ignoreEvent: true, attrs: {coordinates: [{x, y: y + (buy ? 4 : -4)}, {x, y: Y + (buy ? -9 : 9)}]}, styles: {color: c, size: 2, style: "solid"}}, {type: "딱지", attrs: {x, y: Y, w: 34, text: buy ? "강세" : "약세"}, styles: {back: c, edge: p.panel, color: opt.theme === "dark" ? "#0b0e13" : "#fff"}}]; }});
     klinecharts.registerOverlay({...common, name: "내부자표시", createPointFigures: ({coordinates: [{x}], bounding}) => { const p = pal(); return {type: "딱지", attrs: {x, y: bounding.height - 12, w: 18, text: "내"}, styles: {back: p.panel, edge: p.sub, color: p.ink}}; }});
   }
 
@@ -89,7 +89,7 @@ const PriceChart = (() => {
     size();
   }
   function size() {
-    const small = innerWidth <= 860, main = small ? Math.max(300, Math.min(440, innerHeight * .5)) : 430, sub = small ? 84 : 100;
+    const small = innerWidth <= 860, main = small ? Math.max(320, Math.min(460, innerHeight * .52)) : 500, sub = small ? 84 : 100;
     $("kline").style.height = main + sub * (1 + opt.sub.length) + 26 + "px";
     chart.resize();
     for (const id of ["vol", ...opt.sub.map(k => "sub_" + k)]) chart.setPaneOptions({id, height: sub, minHeight: 60});
@@ -154,6 +154,7 @@ const PriceChart = (() => {
   function head(i = focus) {
     const j = i === null || i < 0 || i >= bars.length ? bars.length - 1 : i, b = bars[j], box = $("ohlc"), p = bars[j - 1];
     for (const n of [5, 20, 50, 200]) { const v = calc[n]?.[j]; $("ma" + n).lastChild.textContent = b && opt.ma[n] ? (v == null ? " 자료 부족" : " " + n2(v)) : ""; }
+    $("legend").replaceChildren(...(b ? [5, 20, 50, 200].filter(n => opt.ma[n]).map(n => { const e = make("span"), i = make("i"), v = calc[n]?.[j]; i.style.background = pal()[n]; e.append(i, `${n}${평균단위[opt.period]} `, make("b", "", v == null ? "자료 부족" : n2(v))); return e; }) : []));
     if (!b) { box.textContent = "데이터 없음"; return; }
     const pct = p ? (b[4] / p[4] - 1) * 100 : null, short = innerWidth <= 520, d = v => n2(v, short && v >= 1000 ? 0 : 2), cls = tone(pct);
     const part = (k, v, c = "") => { const s = make("span", c); if (k) s.append(make("i", "", k)); s.append(v); return s; };
@@ -161,7 +162,11 @@ const PriceChart = (() => {
       part("", pct === null ? "–" : `${arrow(pct)}${n2(Math.abs(pct), short ? 1 : 2)}%`, cls), part(short ? "" : "거래량 ", b[6] === 1 ? short ? "–" : "자료 없음 (장외)" : short ? 큰수(b[5]) : b[5].toLocaleString("ko-KR")));
   }
   const 날짜 = (d, short) => { const k = opt.period; return k === "min" ? short ? d.slice(5).replace("-", "/") : d + " (미국 동부)" : k === "month" ? d.slice(0, 7) : k === "year" ? d.slice(0, 4) + "년" : short ? d.slice(5).replace("-", "/") : d + (k === "week" ? " 주" : ""); };
+  function quote() {      // 맨 위의 큰 가격: 커서와 상관없이 가장 최근 정규장 가격
+    const x = data?.tickers?.[ticker], c = x && x.bars.length > 1 ? change(x) : null; set($("qPrice"), c ? "$" + n2(c.c) : "데이터 없음"); set($("qChange"), c ? `${arrow(c.diff)} ${n2(Math.abs(c.diff))} (${n2(Math.abs(c.pct))}%)` : "", tone(c?.diff));
+  }
   function note() {
+    quote();
     const o = outside(data?.tickers?.[ticker]); set($("ext"), o ? `${o.text} (한국 ${o.time})` : "", "ext " + (o?.cls ?? ""));
     const last = daily?.at(-1)?.[0], el = $("dataNote"), late = $("market").textContent === "지연";
     const extra = fallback === "short" ? " · 긴 자료를 받지 못해 최근 약 2년만 표시" : fallback === "stale" ? " · 이번에 새 시세를 받지 못함" : "";
@@ -185,20 +190,21 @@ const PriceChart = (() => {
       for (const n of [5, 20, 50, 200]) { const b = $("ma" + n); press(b, opt.ma[n]); b.children[0].style.background = p[n]; b.children[1].textContent = n + u; }
       document.querySelectorAll("[data-sub]").forEach(b => press(b, opt.sub.includes(b.dataset.sub)));
       $("ranges").replaceChildren(...Object.keys(기간[opt.period]).map(k => { const b = make("button", "small", k); b.dataset.range = k; press(b, k === opt.range[opt.period]); b.onclick = () => { opt.range[opt.period] = k; paint(); fit(); }; return b; })); document.querySelectorAll("[data-period]").forEach(b => press(b, b.dataset.period === opt.period));
-      press($("boll"), opt.boll); press($("sig"), opt.sig); press($("vote"), opt.vote); press($("ins"), opt.ins); press($("fore"), opt.fore); $("theme").value = opt.theme; $("colors").value = opt.colors; save();
+      press($("boll"), opt.boll); press($("sig"), opt.sig); press($("vote"), opt.vote); press($("ins"), opt.ins); press($("fore"), opt.fore); $("menuCount").textContent = Object.values(opt.ma).filter(Boolean).length + opt.sub.length + [opt.boll, opt.vote, opt.ins, opt.fore, opt.sig].filter(Boolean).length; $("theme").value = opt.theme; $("colors").value = opt.colors; save();
     };
     row("periods", Object.keys(봉이름), (b, k) => { b.textContent = 봉이름[k]; b.dataset.period = k; b.onclick = async () => {
       if (opt.period === k) return; opt.period = k; focus = null; paint(); if (!chart || !ticker) return; const my = ++asked; Drawing.leave(); Forecast.unpin(); Forecast.focus(null); message("불러오는 중입니다."); await extra(ticker); if (my !== asked) return;
       prepare(); chart.setPeriod({type: k === "min" ? "minute" : k, span: 1}); chart.resetData(); if (!bars.length) { head(); note(); table(); return empty(); } message(""); after(true); }; });
-    row("indis", [5, 20, 50, 200], (b, n) => { b.id = "ma" + n; b.append(make("i", "key"), make("span"), make("span", "val")); b.onclick = () => { opt.ma[n] = !opt.ma[n]; paint(); indicators(); head(); }; });
-    row("indis", ["볼린저밴드"], (b, k) => { b.id = "boll"; b.textContent = k; b.onclick = () => { opt.boll = !opt.boll; paint(); indicators(); }; });
-    row("indis", Object.keys(아래지표), (b, k) => { b.textContent = k; b.dataset.sub = k; b.onclick = () => {
+    row("indiMa", [5, 20, 50, 200], (b, n) => { b.id = "ma" + n; b.append(make("i", "key"), make("span"), make("span", "val")); b.onclick = () => { opt.ma[n] = !opt.ma[n]; paint(); indicators(); head(); }; });
+    row("indiSub", ["볼린저밴드"], (b, k) => { b.id = "boll"; b.textContent = k; b.onclick = () => { opt.boll = !opt.boll; paint(); indicators(); }; });
+    row("indiSub", Object.keys(아래지표), (b, k) => { b.textContent = k; b.dataset.sub = k; b.onclick = () => {
       if (opt.sub.includes(k)) opt.sub = opt.sub.filter(x => x !== k); else if (opt.sub.length >= 2) { $("limit").textContent = "아래쪽 지표는 2개까지 켤 수 있습니다. 하나를 먼저 꺼주세요."; return; } else opt.sub = [...opt.sub, k];
       $("limit").textContent = ""; paint(); indicators(); }; });
-    for (const [id, name] of [["vote", "지표 3개 신호"], ["ins", "내부자 공시"], ["fore", "예측선"], ["sig", "5·20일선 신호"]]) row("indis", [name], (b, k) => { b.id = id; b.textContent = k; b.onclick = () => { opt[id] = !opt[id]; paint(); if (id === "fore") { Forecast.unpin(); Forecast.focus(null); if (chart) fit(); } else if (chart) marks(); }; });
-    const restyle = () => { paint(); chart?.setStyles(styles()); if (chart && daily) { indicators(); marks(); Drawing.show(ticker); } };
+    for (const [id, name] of [["vote", "강세·약세 전환"], ["ins", "내부자 공시"], ["fore", "예측선"], ["sig", "5·20일선 신호"]]) row("indiShow", [name], (b, k) => { b.id = id; b.textContent = k; b.onclick = () => { opt[id] = !opt[id]; paint(); if (id === "fore") { Forecast.unpin(); Forecast.focus(null); if (chart) fit(); } else if (chart) marks(); }; });
+    const restyle = () => { paint(); chart?.setStyles(styles()); if (chart && daily) { indicators(); marks(); Drawing.show(ticker); head(); } };
     $("theme").onchange = e => { opt.theme = e.target.value; restyle(); }; $("colors").onchange = e => { opt.colors = e.target.value; restyle(); };
     $("zoomIn").onclick = () => chart?.zoomAtCoordinate(1.25); $("zoomOut").onclick = () => chart?.zoomAtCoordinate(.8); $("latest").onclick = () => chart?.scrollToRealTime();
+    addEventListener("pointerdown", e => { if ($("menu").open && !$("menu").contains(e.target)) $("menu").open = false; }); addEventListener("keydown", e => { if (e.key === "Escape") $("menu").open = false; });
     paint();
   }
 

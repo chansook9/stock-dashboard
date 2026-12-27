@@ -87,13 +87,20 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
 #ohlc{display:flex;flex-wrap:nowrap;gap:0 14px;font-size:15px;white-space:nowrap;margin-top:10px;min-height:24px}#ohlc i{font-style:normal;color:var(--sub)}
 #wrap{position:relative;margin-top:4px}#kline{height:560px;width:100%}
 #chartMsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:var(--panel);z-index:5}#chartMsg[hidden]{display:none}
-.ext{font-size:14px;font-weight:700}.ext:empty{display:none}.card .e{font-size:14px}#verdict{display:grid;grid-template-columns:auto 1fr;gap:0 14px;align-items:center;width:100%;text-align:left;margin-top:6px;padding:6px 10px;height:62px;font-size:15px;white-space:nowrap;overflow:hidden}#verdict .sub{grid-row:1/3;white-space:pre;font-size:13px;line-height:1.4}#verdict span:not(.sub){grid-column:2}#verdict b{font-weight:700}[data-tab=prob] h3{font-size:16px;margin:18px 0 6px}[data-tab=prob] ul{margin:0;padding-left:18px;font-size:14px}[data-tab=prob] li{margin:4px 0}[data-tab=prob] table{font-size:13px}[data-tab=prob] th,[data-tab=prob] td{padding:6px 4px}[data-tab=prob] td,[data-tab=prob] th{white-space:normal;word-break:keep-all}#probTable td:nth-child(2){white-space:nowrap}#limit:empty,#sigNote:empty,#drawHint:empty,[hidden]{display:none!important}#drawHint{margin:8px 0 0;font-size:14px}#kline.drawing{cursor:crosshair}#tools hr{border:0;border-top:1px solid var(--line);margin:8px 0 2px}#drawOpen{display:none}#drawColor{width:44px;height:38px;padding:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;vertical-align:middle}#memoText{font:inherit;flex:1;min-width:160px;min-height:40px;padding:4px 10px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px}#drawList{list-style:none;margin:0;padding:0}#drawList li{padding:4px 0;border-bottom:1px solid var(--line);gap:4px}#drawList li>button{max-width:100%;overflow:hidden;text-overflow:ellipsis}#limit,#sigNote{margin:8px 0 0;font-size:14px}
+.ext{font-size:14px;font-weight:700}.ext:empty{display:none}.card .e{font-size:14px}
+#topbar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}#pick{font-weight:700;font-size:18px}#quote{display:flex;align-items:baseline;gap:10px;white-space:nowrap}#qPrice{font-size:28px;line-height:1.1}#qChange{font-size:17px;font-weight:700}
+#controls{margin:0 0 0 auto;flex-wrap:nowrap}.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}.seg button{border:0;border-radius:0;background:none;color:var(--sub);font-size:14px;min-height:38px;padding:5px 11px;white-space:nowrap}.seg button+button{border-left:1px solid var(--line)}.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:700}.seg button:focus-visible{outline-offset:-3px}
+#menu{position:relative}#menu summary{list-style:none;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:14px;padding:8px 12px;min-height:40px;white-space:nowrap}#menu summary::-webkit-details-marker{display:none}#menu[open] summary{border-color:var(--ink)}#menuBox{position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:min(400px,calc(100vw - 36px));background:var(--panel);border:1px solid var(--sub);border-radius:12px;padding:12px;box-shadow:0 10px 30px #0008}#menuBox b{display:block;font-size:14px;margin-top:10px}#menuBox b:first-child{margin-top:0}#menuBox button i{box-shadow:0 0 0 1px var(--sub)}#menuBox button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#legend{display:flex;gap:2px 16px;font-size:14px;min-height:22px;flex-wrap:nowrap;overflow:hidden;white-space:nowrap}#legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+#bottombar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:8px}
+#verdict{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;margin-top:8px;padding:0;border:0;background:none;text-align:left}#verdict:hover .tile{border-color:var(--sub)}#verdict .when{grid-column:1/-1;font-size:13px;line-height:18px}.tile{display:block;height:98px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);overflow:hidden;white-space:nowrap}.tile>*{display:block}.tile .k{font-size:13px;color:var(--sub);line-height:18px}.tile .v{font-size:22px;font-weight:700;line-height:32px}.tile .v small{font-size:14px;margin-left:8px}.tile .v.long{font-size:18px}.tile .d{font-size:13px;color:var(--sub);line-height:18px}.gauge{position:relative;height:6px;border-radius:3px;background:var(--line);margin:4px 0}.gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:currentColor}.gauge u{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;background:var(--warn);border-radius:2px}
+[data-tab=prob] h3{font-size:16px;margin:18px 0 6px}[data-tab=prob] ul{margin:0;padding-left:18px;font-size:14px}[data-tab=prob] li{margin:4px 0}[data-tab=prob] table{font-size:13px}[data-tab=prob] th,[data-tab=prob] td{padding:6px 4px}[data-tab=prob] td,[data-tab=prob] th{white-space:normal;word-break:keep-all}#probTable td:nth-child(2){white-space:nowrap}#limit:empty,#sigNote:empty,#drawHint:empty,[hidden]{display:none!important}#drawHint{margin:8px 0 0;font-size:14px}#kline.drawing{cursor:crosshair}#tools hr{border:0;border-top:1px solid var(--line);margin:8px 0 2px}#drawOpen{display:none}#drawColor{width:44px;height:38px;padding:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;vertical-align:middle}#memoText{font:inherit;flex:1;min-width:160px;min-height:40px;padding:4px 10px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px}#drawList{list-style:none;margin:0;padding:0}#drawList li{padding:4px 0;border-bottom:1px solid var(--line);gap:4px}#drawList li>button{max-width:100%;overflow:hidden;text-overflow:ellipsis}#limit,#sigNote{margin:8px 0 0;font-size:14px}
 #tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}#tabs button{white-space:nowrap;flex:1;padding:8px 10px}#tabs button[aria-selected=true]{border-color:var(--ink);font-weight:700}
 #tabs .m{display:none}#side>[data-tab]{display:none}#side>[data-tab].on{display:block}
 #feed{max-height:none}
 @media (min-width:1181px){#feed{max-height:860px}}
 @media (max-width:1180px){#app{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart" "side" "more";gap:0}#rail{display:none}#drawOpen{display:block}#tools{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px}#tools button{white-space:nowrap;font-size:14px;min-height:40px;padding:5px 10px}#tools hr{border:0;border-left:1px solid var(--line);margin:4px 2px}#tabs .m{display:block}#more>[data-tab]{display:none}#more>[data-tab].on{display:block}}
-@media (max-width:520px){#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card{padding:10px}.card .p{font-size:22px}.card .c{font-size:15px}header,#app,footer{padding-left:8px;padding-right:8px}.panel{padding:10px}#ohlc{font-size:13px;gap:0;justify-content:space-between;letter-spacing:-.3px}#indis{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}button.small{padding:5px 8px;min-height:40px}h1{font-size:18px}header{padding-top:10px}#verdict{font-size:13px;padding:5px 6px;gap:0 6px;letter-spacing:-.6px;grid-template-columns:auto minmax(0,1fr)}#chartPanel>.row{flex-wrap:wrap!important}header .row{gap:4px 10px}header select,header button{font-size:13px;padding:4px 6px;min-height:40px}#stamp,#checked{font-size:13px}#zoomIn,#zoomOut{display:none}#pick{max-width:110px}}
+@media (max-width:520px){#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card{padding:10px}.card .p{font-size:22px}.card .c{font-size:15px}header,#app,footer{padding-left:8px;padding-right:8px}.panel{padding:10px}#ohlc{font-size:13px;gap:0;justify-content:space-between;letter-spacing:-.3px}button.small{padding:5px 8px;min-height:40px}h1{font-size:18px}header{padding-top:10px}#verdict{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.tile{padding:7px 8px;letter-spacing:-.4px}.tile .v.long{font-size:16px}#topbar{gap:6px 10px}#qPrice{font-size:24px}#qChange{font-size:15px}#controls{margin:0;width:100%;justify-content:space-between;gap:4px}#controls .seg button{padding:5px 7px;font-size:13px}#menu{position:static}#menu summary{padding:8px 8px;font-size:13px}#menuCount{display:none}#topbar{position:relative}#menuBox{left:0;right:0;width:auto}#drawOpen{font-size:13px}#legend{font-size:13px;gap:2px 10px}#bottombar .seg button{padding:5px 8px;font-size:13px}#latest{padding:5px 9px}header .row{gap:4px 10px}header select,header button{font-size:13px;padding:4px 6px;min-height:40px}#stamp,#checked{font-size:13px}#pick{max-width:110px}}
 </style>
 </head>
 <body>
@@ -115,15 +122,13 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
     <button data-draw="trend">추세선</button><button data-draw="hline">수평선</button><button data-draw="vline">수직선</button><button data-draw="channel">채널</button><button data-draw="fibo">피보나치</button><button data-draw="brush">브러시</button><button data-draw="memo">메모</button>
     <hr><button id="magnet" title="점이 가까운 고가나 저가에 붙습니다">자석</button><button id="undo" title="Ctrl+Z" disabled>되돌리기</button><button id="redo" title="Ctrl+Y" disabled>다시</button><button id="clearAll" disabled>전체 <span style="white-space:nowrap">삭제</span></button></div></nav>
   <section class="panel" id="chartPanel">
-    <div class="row between" style="gap:8px"><label class="row" style="gap:8px"><b>종목</b><select id="pick" aria-label="종목"></select><span id="ext" class="ext"></span></label>
-      <div class="bar" style="margin:0"><span class="bar" id="periods" style="margin:0"></span><button class="small" id="zoomOut" aria-label="축소">－</button><button class="small" id="zoomIn" aria-label="확대">＋</button><button class="small" id="latest">최신</button></div></div>
-    <div class="bar"><span class="bar" id="ranges" style="margin:0"></span><button class="small" id="drawOpen" aria-pressed="false">그리기</button></div>
+    <div id="topbar"><select id="pick" aria-label="종목"></select><div id="quote"><b id="qPrice">–</b><span id="qChange"></span></div><span id="ext" class="ext"></span>
+      <div class="bar" id="controls"><span class="seg" id="periods"></span><details id="menu"><summary>지표·표시 <span id="menuCount"></span></summary><div id="menuBox"><b>이동평균선</b><div class="bar" id="indiMa"></div><b>보조지표</b><div class="bar" id="indiSub"></div><b>차트 표시</b><div class="bar" id="indiShow"></div><p id="limit" class="warn" role="status"></p></div></details><button class="small" id="drawOpen" aria-pressed="false">그리기</button></div></div>
     <div id="drawSlot" hidden></div>
-    <div class="bar" id="indis"></div>
-    <p id="limit" class="warn" role="status"></p>
-    <div id="ohlc"></div>
-    <button id="verdict" title="누르면 자세한 근거가 나옵니다"><span>일봉 –</span><span>주봉 –</span></button>
+    <div id="ohlc"></div><div id="legend"></div>
+    <button id="verdict" title="누르면 자세한 근거가 나옵니다"></button>
     <div id="wrap"><div id="kline" tabindex="0" role="img" aria-label="캔들 차트. 좌우 화살표로 날짜별 가격을 볼 수 있습니다."></div><div id="chartMsg">불러오는 중입니다.</div></div>
+    <div id="bottombar"><span class="seg" id="ranges"></span><span class="seg"><button id="zoomOut" aria-label="축소">－</button><button id="zoomIn" aria-label="확대">＋</button><button id="latest">최신</button></span></div>
     <p id="drawHint" class="sub" role="status"></p>
     <form id="memoBox" class="bar" hidden><input id="memoText" maxlength="60" aria-label="메모 내용" placeholder="메모 (60자까지)" autocomplete="off"><button class="small">저장</button><button type="button" class="small" id="memoCancel">취소</button></form>
     <div class="bar" id="drawEdit" hidden><b id="drawName"></b><label>색 <input type="color" id="drawColor"></label><label>굵기 <select id="drawWidth"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><button class="small" id="drawText">글 고치기</button><button class="small" id="drawLock">잠금</button><button class="small" id="drawHide">숨기기</button><button class="small" id="drawDel">지우기</button></div>
@@ -137,19 +142,22 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
   <div id="right">
     <div id="tabs" role="tablist"><button class="m" role="tab" data-go="stocks">종목</button><button role="tab" data-go="prob">확률</button><button role="tab" data-go="feed">신호</button><button role="tab" data-go="report">단타 보고서</button><button role="tab" data-go="order">모의주문</button><button class="m" role="tab" data-go="rules">매수 기준</button><button class="m" role="tab" data-go="pension">연금저축</button></div>
     <div id="side">
-      <section class="panel" data-tab="prob"><h2>구매·보류·판매 판단</h2>
+      <section class="panel" data-tab="prob"><h2>오를 확률과 범위</h2>
         <p class="warn" style="margin:0 0 8px;font-size:14px"><b>참고만 하세요.</b> 2023~2026년 검증에서 이 "구매" 판단대로 사고판 쪽이 그냥 보유한 쪽보다 나았던 종목은 19개 중 1개였습니다.</p>
         <p class="sub" id="probDate" style="margin:0 0 6px">과거 자료를 모으는 중입니다.</p>
         <div class="scroll"><table id="probTable"></table></div>
+        <h3>오래 들고 있으면</h3><div class="scroll"><table id="probLong"></table></div><p class="sub" id="probLongNote"></p>
+        <h3>예측 장부</h3><p id="ledger" style="margin:0;font-size:14px">아직 기록이 없습니다.</p><div class="scroll"><table id="ledgerTable"></table></div>
         <h3>근거 3가지</h3><ul id="probWhy"></ul>
         <h3>보조지표 5개의 방향</h3><ul id="probVote"></ul>
         <h3>내부자 공시</h3><p id="probIns" style="margin:0;font-size:14px"></p>
         <h3>이 종목 검증 (2023년 이후)</h3><div class="scroll"><table id="probTest"></table></div><p class="sub" id="probTestNote"></p>
         <h3>19개 종목 전체 검증</h3><div class="scroll"><table id="probAll"></table></div>
         <h3>예측선은 실제와 얼마나 비슷했나</h3><div class="scroll"><table id="probPath"></table></div>
-        <p class="sub">선의 방향과 모양은 믿기 어렵습니다. 방향 적중 58.9%는 신호를 보지 않고 평소 평균으로 그린 선과 같은 값입니다. 쓸 만한 것은 <b>범위</b>입니다. 매도 신호 뒤에도 오른 경우가 더 많았습니다.</p>
+        <p class="sub">선의 방향과 모양은 믿기 어렵습니다. 방향 적중 58.9%는 신호를 보지 않고 평소 평균으로 그린 선과 같은 값입니다. 쓸 만한 것은 <b>범위</b>입니다. 약세 전환 뒤에도 오른 경우가 더 많았습니다. 커서 예측은 기간이 겹치는 날을 포함해 셌습니다.</p>
         <details><summary>계산 방법</summary><ul>
-          <li>일봉 예측선과 범위는 종목마다 다른 흔들림(ATR)에 맞춰 넓히거나 좁힙니다. 그래서 위 표의 가운데 수익과 조금 다를 수 있습니다.</li>
+          <li>예측선과 90% 범위는 종목마다 다른 흔들림(ATR)에 맞춰 넓히거나 좁힙니다. 90% 범위는 비슷한 과거의 가장 낮은 5%와 가장 높은 5%를 뺀 구간입니다.</li>
+          <li>예측 장부는 마감 뒤 그날 예측을 저장하고 20거래일 뒤 채점합니다. 저장한 예측은 고치지 않으며, 바뀌면 GitHub에 기록이 남습니다.</li>
           <li>추세(20·50·200일선, MACD), 과열(RSI, 볼린저밴드), 거래량(20일 평균, OBV), 변동성(ATR)을 각각 점수로 만듭니다.</li>
           <li>관심 종목 19개의 과거에서 네 점수가 비슷했던 날을 찾아, 그 뒤 실제로 오른 비율을 셉니다. 그날까지 결과가 나온 사례만 씁니다.</li>
           <li>비슷한 사례가 30번보다 적거나 평소와 5%p 넘게 다르지 않으면 보류입니다. 구매는 오를 확률이 50%를 넘고 가운데 수익이 비용 0.3%보다 클 때, 판매는 50%보다 낮을 때만 나옵니다.</li>
@@ -206,7 +214,7 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
   </div>
 </div>
 <footer class="sub" style="padding-bottom:32px">
-  <p><b>5일·20일선 신호는 추세 참고용입니다.</b> 최근 5년 19개 종목에서 신호 뒤 20거래일 평균 수익은 매수 +1.6%, 매도 +2.0%, 아무 날이나 +1.9%였습니다. 신호대로 사고판 쪽이 더 낫지 않았습니다. (2026-12-26 계산)</p>
+  <p><b>5일·20일선 신호는 추세 참고용입니다.</b> 최근 5년 19개 종목에서 신호 뒤 20거래일 평균 수익은 강세 전환 +1.6%, 약세 전환 +2.0%, 아무 날이나 +1.9%였습니다. 신호대로 사고판 쪽이 더 낫지 않았습니다. (2026-12-26 계산)</p>
   <p>시세: Yahoo Finance 비공식 자료로, 지연되거나 틀릴 수 있습니다. 약 15분마다 모으지만 GitHub 사정으로 늦어질 수 있습니다. 공시: 미국 SEC. 등락률은 전 거래일 종가 대비이며 배당은 반영하지 않습니다.</p>
 </footer>
 <div id="live" aria-live="polite" style="position:absolute;left:-9999px"></div>

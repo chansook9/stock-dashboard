@@ -16,12 +16,12 @@ const Forecast = (() => {
   async function load_() {
     if (!data || state === "busy" || loadedFor === data.market.lastDone) return; state = "busy"; const day = data.market.lastDone, names = Object.keys(data.tickers), got = {}; let done = 0; missing = [];
     const work = async () => { for (let t; (t = names.shift());) { try { const r = await load(`${ROOT}hist/${t}.json?v=${data.generatedAt}`); if (!r.bars?.length) throw new Error("빈 자료"); got[t] = pack(t, r.bars); } catch (e) { console.error(e); missing.push(t); } done++; if (!pool.day.length) $("probDate").textContent = `과거 자료를 모으는 중입니다. (${done}/${Object.keys(data.tickers).length})`; await rest(); } };
-    await Promise.all([work(), work(), work(), work()]);
+    loadLedger(); await Promise.all([work(), work(), work(), work()]);
     const list = Object.keys(data.tickers).filter(t => got[t]).map(t => got[t]); state = "done"; loadedFor = missing.length > 5 ? null : day;     // 많이 빠졌으면 다음 확인 때 다시 시도
-    if (list.length) { pool = {day: list.map(x => x.day), week: list.map(x => x.week)}; cache.clear(); tests.clear(); } draw(); test();
+    if (list.length) { pool = {day: list.map(x => x.day), week: list.map(x => x.week)}; cache.clear(); tests.clear(); } draw(); test(); loadMonths("SPY"); if (ticker) loadMonths(ticker);
   }
   function show(t, bars) {
-    const same = t === ticker && mine && bars && mine.last === closed(bars).at(-1)?.[0]; ticker = t; if (!same) { mine = bars ? {...pack(t, bars), last: closed(bars).at(-1)?.[0]} : null; cache.clear(); votesCache = {}; focusAt = null; }
+    const same = t === ticker && mine && bars && mine.last === closed(bars).at(-1)?.[0]; ticker = t; if (!same) { mine = bars ? {...pack(t, bars), last: closed(bars).at(-1)?.[0]} : null; cache.clear(); votesCache = {}; focusAt = null; if (bars) loadMonths(t); }
     unpin(); line = null; if (chart) chart.removeOverlay({groupId: "예측"}); draw(); if (!same) test();
   }
 
@@ -42,22 +42,38 @@ const Forecast = (() => {
   const word = (v, a, b) => v > .25 ? a : v < -.25 ? b : "보통";
 
   /* ---- 화면 ---- */
-  function chip(kind, r) {
-    const box = make("span"), k = kind === "day" ? "일봉" : "주봉", a = r?.at[1]; box.append(`${k} `); if (!a) { box.append(state === "done" ? "판단할 자료 없음" : "계산 중"); return box; }
-    box.append(make("b", 색[a.call], `${아이콘[a.call]} ${판단[a.call].slice(0, 2)}`), a.p === null ? " · 비슷한 과거 없음" : ` ${kind === "day" ? "20일 뒤" : "4주 뒤"} 오를 확률 ${p0(a.p)} (평소 ${p0(a.base)})`); return box;
+  const tile = (k, v, d, cls = "", bar = null, long = false) => { const t = make("span", "tile"), V = make("span", "v" + (long ? " long" : "") + " " + cls); V.append(...[v].flat()); t.append(make("span", "k", k), V); if (bar) t.append(bar); t.append(make("span", "d", d)); return t; };
+  function gauge(p, base, cls) { const g = make("span", "gauge " + cls), i = make("i"), u = make("u"); i.style.width = p + "%"; g.append(i); if (base != null) { u.style.left = base + "%"; g.append(u); } return g; }
+  function chance(kind, r) {          // 오를 확률 막대. 노란 눈금은 평소
+    const a = r?.at[1], k = `${kind === "day" ? "일봉 · 20일 뒤" : "주봉 · 4주 뒤"} 오를 확률`; if (!a || a.p == null) return tile(k, "–", !a ? state === "done" ? "판단할 자료 없음" : "계산 중" : "비슷한 과거 없음");
+    return tile(k, [p0(a.p), make("small", "", `${아이콘[a.call]} ${판단[a.call].slice(0, 2)}`)], `평소 ${p0(a.base)} · 과거 ${a.n}번`, 색[a.call], gauge(a.p, a.base, 색[a.call]));
+  }
+  function range(r) {
+    const k = "20일 뒤 90% 범위", p = r && path("day", r); if (!p) return tile(k, "–", r ? "비슷한 과거가 부족함" : state === "done" ? "판단할 자료 없음" : "계산 중"); const c = mine.day.b[r.i][4], lo = p.low.at(-1), hi = p.high.at(-1);
+    return tile(k, `${pct((lo / c - 1) * 100)} ~ ${pct((hi / c - 1) * 100)}`, `$${num(lo)} ~ $${num(hi)}`, "", null, true);
+  }
+  const 최소구간 = 10; let months = new Map();
+  async function loadMonths(t) { if (months.has(t)) return; months.set(t, null); try { const r = await load(`${ROOT}hist/${t}.1mo.json?v=${data.generatedAt}`); months.set(t, r.bars ?? []); } catch (e) { console.error(e); months.set(t, []); } draw(); }
+  const hold = (t, k) => { const d = t === ticker ? mine?.day.b : pool.day.find(q => q.t === t)?.b, old = months.get(t); return d?.length && old ? Prob.holding(Calc.monthly(d, old).slice(0, -1), k) : null; };
+  function year() {
+    const k = "1년 들고 있었다면", h = hold(ticker, 12); if (!h) return tile(k, "–", "계산 중"); if (h.gaps < 최소구간) return tile(k, "자료 부족", `상장 뒤 ${h.gaps}년치뿐`, "", null, true);
+    return tile(k, [p0(h.up), make("small", "", "올랐음")], `최악 ${pct(h.worst, 0)} · ${h.gaps}년치`, "", gauge(h.up, null, ""));
   }
   // 2026-12-27 계산: 신호마다 그때까지의 자료로 20거래일을 예측해 실제와 비교 (2023년 이후)
-  const 예측검증 = [["매도 신호", 766, 81.6, 58.9, 7.9], ["매수 신호", 759, 76.5, 58.9, 8.6]];
+  const 예측검증 = [["약세 전환", 766, 90.5, 58.9, 8.1], ["강세 전환", 759, 88.0, 58.9, 8.7], ["커서 일봉", 3690, 92.1, 58.8, 8.5], ["커서 주봉", 3777, 92.3, 60.4, 8.2]];
   function draw() {
-    if (!$("probPath").rows.length) fill($("probPath"), ["신호", "횟수", "범위 안 (목표 80%)", "방향 적중", "가운데와의 차이"], 예측검증.map(([a, n, c, d, e]) => [{text: a}, {text: n + "번"}, {text: c + "%"}, {text: d + "%"}, {text: `평균 ${e}%p`}]));
+    if (!$("probPath").rows.length) fill($("probPath"), ["신호", "횟수", "범위 안 (목표 90%)", "방향 적중", "가운데와의 차이"], 예측검증.map(([a, n, c, d, e]) => [{text: a}, {text: n.toLocaleString("ko-KR") + "번"}, {text: c.toFixed(1) + "%"}, {text: d + "%"}, {text: `평균 ${e}%p`}]));
     const date = focusDate(), d = judge("day", date), w = judge("week", date), kind = host?.opt.period === "week" ? "week" : "day", r = kind === "week" ? w : d;
-    const head = d || w ? make("span", "sub", `${date ? "커서" : "최근 마감"}\n${date ?? d?.day ?? w?.day ?? ""}`) : null; $("verdict").replaceChildren(...[head, chip("day", d), chip("week", w)].filter(Boolean));
-    if (!mine) { $("probDate").textContent = "데이터 없음"; for (const k of ["probTable", "probWhy", "probVote", "probTest"]) $(k).replaceChildren(); return; }
+    $("verdict").replaceChildren(make("span", "when sub", date ? `커서 ${date} 기준 (그날까지의 자료만 사용)` : `최근 마감 ${d?.day ?? w?.day ?? "–"} 기준`), chance("day", d), chance("week", w), range(d), year());
+    if (!mine) { $("probDate").textContent = "데이터 없음"; for (const k of ["probTable", "probWhy", "probVote", "probTest", "probLong"]) $(k).replaceChildren(); return; }
     if (d || w) $("probDate").textContent = `${ticker} · 일봉 ${d?.day ?? "–"}, 주봉 ${w?.day ?? "–"} 마감 기준${date ? " (커서 위치. 그날까지의 자료만 사용)" : ""}${missing.length ? ` · 못 받은 종목: ${missing.join(", ")}` : ""}`; else if (state === "done") $("probDate").textContent = "비슷한 과거를 찾을 자료를 받지 못했습니다.";
-    const rows = []; for (const [k, q] of [["day", d], ["week", w]]) q?.at.forEach((a, n) => rows.push([{text: 뜻[k][n]}, {text: `${아이콘[a.call]} ${판단[a.call]}`, cls: 색[a.call]}, {text: a.p == null ? "–" : `${p0(a.p)} (${p0(a.base)})`}, {text: a.n + "번"}, {text: a.mid == null ? "–" : `${pct(a.mid)} (${pct(a.low, 0)}~${pct(a.high, 0)})`}]));
-    if (rows.length) fill($("probTable"), ["언제", "판단", "오를 확률 (평소)", "비슷한 과거", "가운데 수익 (10~90%)"], rows); else $("probTable").replaceChildren();
+    const spread = (k, q, n) => { const a = q.at[n]; if (a.n < Prob.기준.최소사례) return "–"; const h = Prob.봉[k].앞[n], p = Prob.path(pool[k], a.cases, 1, h, scale(k, q.i), h), f = v => (v[0] - 1) * 100; return `${pct(f(p.mid))} (${pct(f(p.low), 0)}~${pct(f(p.high), 0)})`; };
+    const rows = []; for (const [k, q] of [["day", d], ["week", w]]) q?.at.forEach((a, n) => rows.push([{text: 뜻[k][n]}, {text: `${아이콘[a.call]} ${판단[a.call]}`, cls: 색[a.call]}, {text: a.p == null ? "–" : `${p0(a.p)} (${p0(a.base)})`}, {text: a.n + "번"}, {text: spread(k, q, n)}]));
+    if (rows.length) fill($("probTable"), ["언제", "판단", "오를 확률 (평소)", "비슷한 과거", "가운데 (90% 범위)"], rows); else $("probTable").replaceChildren();
+    const cell = h => !h ? "–" : h.gaps < 최소구간 ? "자료 부족" : `${p0(h.up)} (최악 ${pct(h.worst, 0)})`; fill($("probLong"), ["들고 있은 기간", ticker + " 오른 비율", "SPY 오른 비율"], [[1, "1개월"], [3, "3개월"], [12, "1년"], [36, "3년"]].map(([k, n]) => [{text: n}, {text: cell(hold(ticker, k))}, {text: cell(hold("SPY", k))}]));
+    $("probLongNote").textContent = "상장 뒤 월말 가격으로 셌고 배당은 넣지 않았습니다. 겹치지 않는 구간이 10개보다 적으면 비율을 보여주지 않습니다. 과거에 많이 올랐다고 앞으로도 같다는 뜻은 아닙니다.";
     const why = r?.at[1]?.why; $("probWhy").replaceChildren(...(r ? [...reasons(kind, r.i).map(t => li(t)), ...(why ? [li("보류한 이유: " + why, "warn")] : [])] : []));
-    const i = r?.i ?? mine[kind].b.length - 1, v = votes(kind).v; $("probVote").replaceChildren(...Prob.지표이름.map((n, k) => li(`${n}: ${v[k][i] > 0 ? "▲ 최근 매수 쪽으로 바뀜" : v[k][i] < 0 ? "▼ 최근 매도 쪽으로 바뀜" : "– 최근 5봉 안에 바뀌지 않음"}`, v[k][i] > 0 ? "up" : v[k][i] < 0 ? "down" : "")));
+    const i = r?.i ?? mine[kind].b.length - 1, v = votes(kind).v; $("probVote").replaceChildren(...Prob.지표이름.map((n, k) => li(`${n}: ${v[k][i] > 0 ? "▲ 최근 강세로 바뀜" : v[k][i] < 0 ? "▼ 최근 약세로 바뀜" : "– 최근 5봉 안에 바뀌지 않음"}`, v[k][i] > 0 ? "up" : v[k][i] < 0 ? "down" : "")));
     const f = data.insider[ticker]; $("probIns").textContent = !f ? "해당 없음: ETF이거나 회사 번호가 등록되지 않은 종목입니다." : `최근 45일 ${f.filings.reduce((a, q) => a + q.count, 0)}건. 차트 아래쪽의 '내' 표시를 누르면 원문으로 연결됩니다. 이 자료에는 매수·매도 구분이 없어 판단 점수에는 넣지 않습니다.`;
   }
   let votesCache = {};
@@ -70,15 +86,17 @@ const Forecast = (() => {
   }
   function agreed(kind, dates) {
     if (!mine) return []; const {list} = votes(kind), b = mine[kind].b;
-    return list.map(s => ({...s, at: DrawCore.toIndex(dates, b[s.i][0], kind)})).filter(s => s.at >= 0 && s.at < dates.length).map(s => ({...s, text: () => { const e = make("div"); e.append(make("b", 색[s.type], `${b[s.i][0]} ${s.type === "buy" ? "매수" : "매도"} 신호`), ` ${s.names.join(", ")}: 5봉 안에 ${s.type === "buy" ? "매수" : "매도"} 쪽으로 바뀜. ${past(kind, list, s, s.i)}`); if (pool[kind].length) e.append(play(kind, s)); return e; }}));
+    return list.map(s => ({...s, at: DrawCore.toIndex(dates, b[s.i][0], kind)})).filter(s => s.at >= 0 && s.at < dates.length).map(s => ({...s, text: () => { const e = make("div"); const q = pool[kind].length ? Prob.turnRate(pool[kind], s.type, b[s.i][0], Prob.봉[kind].앞[1]) : null, name = s.type === "buy" ? "강세" : "약세";
+      const top = make("div"); top.append(make("b", 색[s.type], `${b[s.i][0]} ${name} 전환`)); if (q?.n >= Prob.기준.최소사례) { const v = make("b", "", ` · ${뜻[kind][1]} 뜻대로 ${s.type === "buy" ? "오른" : "내린"} 비율 ${p0(q.p)} (아무 날 ${p0(q.base)})`); v.style.color = "var(--ink)"; top.append(v); } top.style.fontSize = "16px";
+      e.append(top, `${s.names.join(", ")}: 5봉 안에 ${name}로 바뀜. ${past(kind, list, s, s.i)}`); if (pool[kind].length) e.append(play(kind, s)); return e; }}));
   }
   function cross(s) {
-    const e = make("span"), b = mine.day.b, i = Prob.before(b, s.date), list = analyse(ticker, {bars: b}).list.filter(q => q.type === "buy" || q.type === "sell"); e.append(make("b", 색[s.type], `${s.date} ${s.type === "buy" ? "매수" : "매도"} (5·20일선)`), ` ${s.reason}. ${past("day", list, s, i)}`); return e;
+    const e = make("span"), b = mine.day.b, i = Prob.before(b, s.date), list = analyse(ticker, {bars: b}).list.filter(q => q.type === "buy" || q.type === "sell"); e.append(make("b", 색[s.type], `${s.date} ${s.type === "buy" ? "강세 전환" : "약세 전환"} (5·20일선)`), ` ${s.reason}. ${past("day", list, s, i)}`); return e;
   }
 
   /* ---- 커서 위치의 예측선 ---- */
   const room = k => k === "day" ? 21 : k === "week" ? 5 : 0;
-  const scale = (kind, i) => kind === "day" ? mine.day.x.atr[i] : null;      // 변동성 맞춤은 일봉에서만 검증했으므로 일봉에만 씀
+  const scale = (kind, i) => mine[kind].x.atr[i];
   function path(kind, r) { const a = r.at[1]; if (a.n < Prob.기준.최소사례) return null; return r.path ??= Prob.path(pool[kind], a.cases, mine[kind].b[r.i][4], Prob.봉[kind].앞[1], scale(kind, r.i)); }
   let frame = 0;
   function focus(i) { if (i === focusAt) return; focusAt = i; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { draw(); forecast(); }); }
@@ -94,7 +112,7 @@ const Forecast = (() => {
     put(kind, r.i, p, r.at[1].call, `${뜻[kind][1]} 가운데`);
   }
 
-  /* ---- 매수·매도 표시를 눌렀을 때: 같은 신호의 과거로 예측하고, 실제가 어떻게 갔는지 하루씩 따라가며 비교 ---- */
+  /* ---- 강세·약세 전환 표시를 눌렀을 때: 같은 신호의 과거로 예측하고, 실제가 어떻게 갔는지 하루씩 따라가며 비교 ---- */
   let pinned = null, timer = 0;
   function unpin() { clearInterval(timer); if (!pinned) return; pinned = null; if (chart) { chart.removeOverlay({groupId: "실제"}); hide(); } }
   function play(kind, s) {
@@ -112,7 +130,7 @@ const Forecast = (() => {
   // 이 종목의 같은 신호마다 그때까지의 자료로 예측했을 때, 실제가 범위 안에 든 비율
   function tally(kind, type) {
     const key = "맞음" + type, m = mine[kind], h = Prob.봉[kind].앞[1]; if (!m[key]) { let n = 0, inn = 0; for (const s of Prob.signals(m)) { if (s.type !== type || s.i + h >= m.b.length) continue; const c = Prob.sameSignal(pool[kind], type, m.b[s.i][0], h); if (c.length < Prob.기준.최소사례) continue; const p = Prob.path(pool[kind], c, m.b[s.i][4], h, scale(kind, s.i), h), v = m.b[s.i + h][4]; n++; if (v >= p.low[0] && v <= p.high[0]) inn++; } m[key] = {n, inn}; }
-    const {n, inn} = m[key]; return n ? ` 이 종목에서 지금까지 ${n}번 중 ${inn}번(${p0(inn / n * 100)})이 범위 안에서 끝났습니다. 목표는 80%입니다.` : "";
+    const {n, inn} = m[key]; return n ? ` 이 종목에서 지금까지 ${n}번 중 ${inn}번(${p0(inn / n * 100)})이 범위 안에서 끝났습니다. 목표는 90%입니다.` : "";
   }
   function register(h) {
     host = h;
@@ -125,6 +143,13 @@ const Forecast = (() => {
         {type: "글상자", ...dead, attrs: {x: mid.at(-1).x - 60, y: Math.max(24, Math.min(...hi.map(q => q.y)) - 4), text, max: bounding.width}, styles: {color: p.ink, back: p.panel, size: 1, edge: col, bold: true}}]; }});
   }
   function ready(c) { chart = c; }
+
+  /* ---- 예측 장부: ledger.cjs 가 마감 뒤 저장하고 20거래일 뒤 채점한 결과 ---- */
+  async function loadLedger() {
+    let l; try { l = await load(`${ROOT}ledger.json?v=${data.generatedAt}`); } catch (e) { console.error(e); $("ledger").textContent = "장부를 불러오지 못했습니다."; return; }
+    const n = l.scored, f = v => p0(v / n * 100); $("ledger").textContent = `${l.first}부터 ${l.days}일, 예측 ${l.count.toLocaleString("ko-KR")}개를 저장했습니다. ` + (n ? `채점한 ${n.toLocaleString("ko-KR")}개 중 90% 범위 안 ${f(l.inside)}, 방향 적중 ${f(l.hit)} (늘 평소대로 답하면 ${f(l.baseHit)}).${l.scoredDays < 20 ? " 아직 채점한 날이 적어 우연일 수 있습니다." : ""}` : `첫 채점은 ${l.due} 마감 뒤쯤입니다.`);
+    if (l.recent.length) fill($("ledgerTable"), ["예측한 날", "종목", "90% 범위", "실제", "결과"], l.recent.map(r => [{text: r.date}, {text: r.ticker}, {text: `${pct(r.low, 0)}~${pct(r.high, 0)}`}, {text: pct(r.real), cls: tone(r.real)}, {text: r.inside ? "범위 안" : "벗어남", cls: r.inside ? "ok" : "warn"}]));
+  }
 
   /* ---- 이 종목 검증: 화면이 멈추지 않게 나눠서 계산 ---- */
   async function test() {
@@ -140,6 +165,6 @@ const Forecast = (() => {
     fill($("probTest"), ["기준", "거래", "적중률", "평균", "비용 뺀 합계", "그냥 보유", "최대 하락 (보유)"], out.map(([a, r]) => [{text: a}, {text: r.trades + "번"}, {text: f(r.hit, p0)}, {text: f(r.avg)}, {text: f(r.net, v => pct(v, 0)), cls: r.net > r.hold ? "ok" : ""}, {text: f(r.hold, v => pct(v, 0))}, {text: r.hold == null ? "–" : `${pct(r.dd, 0)} (${pct(r.holdDD, 0)})`}]));
     const win = out.filter(([, r]) => r.net > r.hold).length; $("probTestNote").textContent = one ? `${one.from} ~ ${one.to}. '구매 우세'일 때만 사서 정한 기간 뒤에 판 결과입니다. ${win ? `4가지 중 ${win}가지가 그냥 보유보다 나았습니다.` : "4가지 모두 그냥 보유보다 못했습니다."}` : "검증할 만큼 자료가 쌓이지 않았습니다.";
   }
-  $("verdict").onclick = () => { goTab("prob"); $("side").scrollIntoView({block: "nearest", behavior: "smooth"}); };
+  $("verdict").onclick = () => { goTab("prob"); if (innerWidth <= 1180) $("tabs").scrollIntoView({block: "start", behavior: "smooth"}); };
   return {register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, unpin, get pinned() { return !!pinned; }, get line() { return line; }, get missing() { return missing; }};
 })();

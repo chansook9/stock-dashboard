@@ -20,17 +20,21 @@ const Prob = (() => {
 
   // 여러 종목의 과거를 한데 모음. pool = [{t, b: 봉, x: scores()}]
   const before = (b, day) => { let lo = -1, hi = b.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (b[m][0] <= day) lo = m; else hi = m - 1; } return lo; };   // day 이하인 마지막 봉
+  // j 다음 봉 시가에 사서 h봉 뒤 시가까지의 수익과, 그때까지 센 [날 수, 오른 날 수]
+  function ahead({b, x}, h) {
+    const g = x["앞" + h] ??= b.map((q, j) => j + 1 + h < b.length ? b[j + 1 + h][1] / b[j + 1][1] - 1 : null);
+    const cu = x["누적" + h] ??= g.reduce((o, q, j) => { const [n, m] = o.at(-1) ?? [0, 0]; o.push(x.s[j] && q !== null ? [n + 1, m + (q > 0 ? 1 : 0)] : [n, m]); return o; }, []); return {g, cu};
+  }
   // now(점수)와 비슷했던 과거로 h봉 뒤 전망. day 까지 결과가 이미 나온 사례만 쓰고, 같은 종목의 사례는 기간이 겹치지 않게 고름
   function at(pool, now, day, h, r = 기준.반경) {
     if (!now) return {n: 0, call: "hold", why: "지표를 계산할 자료가 부족합니다."};
     const got = [], cases = [], rr = r * r; let up = 0, all = 0;
-    pool.forEach(({b, x}, w) => { let last = Infinity;
-      const g = x["앞" + h] ??= b.map((q, j) => j + 1 + h < b.length ? b[j + 1 + h][1] / b[j + 1][1] - 1 : null), cu = x["누적" + h] ??= g.reduce((o, q, j) => { const [n, m] = o.at(-1) ?? [0, 0]; o.push(x.s[j] && q !== null ? [n + 1, m + (q > 0 ? 1 : 0)] : [n, m]); return o; }, []);
+    pool.forEach((d, w) => { let last = Infinity; const {b, x} = d, {g, cu} = ahead(d, h);
       const end = before(b, day) - h - 1; if (end < 0) return; all += cu[end][0]; up += cu[end][1];
       for (let j = end; j >= 0; j--) { const q = x.s[j]; if (!q || last - j <= h) continue; const d = (q[0] - now[0]) ** 2 + (q[1] - now[1]) ** 2 + (q[2] - now[2]) ** 2 + (q[3] - now[3]) ** 2; if (d <= rr) { got.push(g[j] * 100); cases.push([w, j]); last = j; } } });
     if (!all) return {n: 0, call: "hold", why: "지표를 계산할 자료가 부족합니다."};
     const n = got.length, base = up / all * 100, p = n ? got.filter(q => q > 0).length / n * 100 : null; got.sort((a, c) => a - c);
-    const out = {n, base, p, cases, mid: n ? quant(got, .5) : null, low: n ? quant(got, .1) : null, high: n ? quant(got, .9) : null, call: "hold", why: ""};
+    const out = {n, base, p, cases, mid: n ? quant(got, .5) : null, low: n ? quant(got, .05) : null, high: n ? quant(got, .95) : null, call: "hold", why: ""};
     if (n < 기준.최소사례) out.why = `비슷한 과거가 ${n}번뿐입니다 (기준 ${기준.최소사례}번).`;
     else if (Math.abs(p - base) < 기준.차이) out.why = `평소와 차이가 ${Math.abs(p - base).toFixed(1)}%p로 작습니다 (기준 ${기준.차이}%p).`;
     else if (p > base && p > 50 && out.mid > 기준.비용) out.call = "buy"; else if (p < base && p < 50) out.call = "sell";
@@ -69,12 +73,19 @@ const Prob = (() => {
   // 같은 신호가 나왔던 과거. day 까지 h봉이 다 지난 사례만
   const signals = d => d.x.신호 ??= agree(d.b, d.x);
   function sameSignal(pool, type, day, h) { const out = []; pool.forEach((d, w) => { const end = before(d.b, day) - h; for (const s of signals(d)) if (s.type === type && s.i <= end && d.x.atr[s.i]) out.push([w, s.i]); }); return out; }
-  // 사례들이 간 길을 모아 가운데와 10~90% 범위를 만듦. atr 를 주면 종목마다 다른 흔들림의 크기를 지금 종목에 맞춤
+  // 전환 신호가 뜻대로 움직인 비율(강세는 상승, 약세는 하락)과 아무 날의 비율. day 까지 결과가 나온 것만
+  function turnRate(pool, type, day, h) {
+    let n = 0, ok = 0, all = 0, up = 0; for (const d of pool) { const {g, cu} = ahead(d, h), end = before(d.b, day) - h - 1; if (end < 0) continue; all += cu[end][0]; up += cu[end][1]; for (const s of signals(d)) if (s.type === type && s.i <= end) { n++; if (type === "buy" ? g[s.i] > 0 : g[s.i] <= 0) ok++; } }
+    return {n, p: n ? ok / n * 100 : null, base: all ? (type === "buy" ? up : all - up) / all * 100 : null};
+  }
+  // 오래 들고 있었을 때: 월말 종가로 k개월 뒤 오른 비율과 최악. gaps 는 서로 겹치지 않는 구간의 수
+  function holding(months, k) { const c = months.map(b => b[4]), r = []; for (let i = 0; i + k < c.length; i++) r.push((c[i + k] / c[i] - 1) * 100); return {n: r.length, gaps: Math.floor(Math.max(0, c.length - 1) / k), up: r.length ? r.filter(q => q > 0).length / r.length * 100 : null, worst: r.length ? Math.min(...r) : null}; }
+  // 사례들이 간 길을 모아 가운데와 90% 범위(5~95%)를 만듦. atr 를 주면 종목마다 다른 흔들림의 크기를 지금 종목에 맞춤
   function path(pool, cases, start, h, atr = null, only = 0) {
     const out = {mid: [], low: [], high: []};
-    for (let k = only || 1; k <= h; k++) { const g = cases.map(([w, j]) => { const {b, x} = pool[w]; return Math.log(b[j + k][4] / b[j][4]) * (atr && x.atr[j] ? atr / x.atr[j] : 1); }).sort((a, c) => a - c); out.mid.push(start * Math.exp(quant(g, .5))); out.low.push(start * Math.exp(quant(g, .1))); out.high.push(start * Math.exp(quant(g, .9))); }
+    for (let k = only || 1; k <= h; k++) { const g = cases.map(([w, j]) => { const {b, x} = pool[w]; return Math.log(b[j + k][4] / b[j][4]) * (atr && x.atr[j] ? atr / x.atr[j] : 1); }).sort((a, c) => a - c); out.mid.push(start * Math.exp(quant(g, .5))); out.low.push(start * Math.exp(quant(g, .05))); out.high.push(start * Math.exp(quant(g, .95))); }
     return out;
   }
-  return {기준, 봉, 지표이름, scores, at, before, trade, votes, agree, signals, sameSignal, path, record, quant};
+  return {기준, 봉, 지표이름, scores, at, before, trade, votes, agree, signals, sameSignal, turnRate, holding, path, record, quant};
 })();
 if (typeof module !== "undefined") module.exports = Prob;

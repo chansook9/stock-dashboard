@@ -3,8 +3,8 @@
 const ROOT = location.pathname.includes("/beta/") ? "../" : "";
 const $ = id => document.getElementById(id);
 const 종류 = {
-  buy: {이름: "매수", 표시: "▲ 매수", cls: "up"},
-  sell: {이름: "매도", 표시: "▼ 매도", cls: "down"},
+  buy: {이름: "강세 전환", 표시: "▲ 강세 전환", cls: "up"},
+  sell: {이름: "약세 전환", 표시: "▼ 약세 전환", cls: "down"},
   volume: {이름: "거래량 급증", 표시: "◆ 거래량 급증", cls: "warn"},
   insider: {이름: "내부자 공시", 표시: "● 내부자 공시", cls: ""},
   plan: {이름: "1차·2차 매수 기준", 표시: "★ 매수 기준 충족", cls: "up"}
