@@ -15,6 +15,16 @@ let data = null, signals = [], known = null, selected = null, sound = false, aud
 const avg = (a, end, n) => { if (end + 1 < n) return null; let s = 0; for (let i = end + 1 - n; i <= end; i++) s += a[i]; return s / n; };
 const nyDate = ms => new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(ms);
 const live = day => data.market.open && day === nyDate(data.generatedAt * 1000);   // 아직 마감되지 않은 날
+function session() {          // 지금이 장전·정규장·장후·닫힘 중 무엇인지
+  const m = data.market, t = Date.now() / 1000; if (m.preStart === undefined) return m.open && t < m.end ? "open" : "closed";
+  return t < m.preStart || t >= m.postEnd ? "closed" : t < m.start ? "pre" : t < m.end ? "open" : "post";
+}
+const 장외 = {pre: "장전", post: "장후"};
+const 한국시각 = ny => { const u = Date.parse(ny.replace(" ", "T") + ":00Z"), p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23"}).formatToParts(u).map(q => [q.type, +q.value])); return kst((u + (u - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute))) / 1000); };
+function outside(x) {         // 장전·장후 가격 한 줄. 마지막 정규장 종가와 비교
+  const e = x?.ext; if (!e || !장외[e.kind]) return null; const d = e.price / x.bars.at(-1)[4] - 1;
+  return {text: `${장외[e.kind]} $${num(e.price)} ${arrow(d)}${num(Math.abs(d) * 100)}%`, time: 한국시각(e.time), cls: tone(d)};
+}
 const num = (x, d = 2) => x.toLocaleString("ko-KR", {minimumFractionDigits: d, maximumFractionDigits: d});
 const kst = sec => new Intl.DateTimeFormat("ko-KR", {timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).format(sec * 1000);
 
@@ -80,12 +90,12 @@ function drawCards(fresh) {
     let card = $("card-" + t);
     if (!card) {
       card = make("button", "card"); card.id = "card-" + t;
-      for (const c of ["t", "n sub", "p", "c", "v sub", "s sub"]) card.append(make("span", c));
+      for (const c of ["t", "n sub", "p", "c", "e", "v sub", "s sub"]) card.append(make("span", c));
       card.onclick = () => pickTicker(t);
       $("cards").append(card);
       $("fTicker").append(new Option(t, t)); $("pick").append(new Option(t, t));
     }
-    const [a, n, p, c, v, s] = card.children;
+    const [a, n, p, c, e, v, s] = card.children;
     set(a, t);
     card.setAttribute("aria-pressed", t === selected);
     card.hidden = !!(type && !signals.some(k => k.ticker === t && k.type === type));
@@ -94,6 +104,7 @@ function drawCards(fresh) {
     const late = x.stale || (data.market.open && data.generatedAt - x.time > 설정.장중지연_분 * 60);
     set(n, x.name); set(p, "$" + num(d.c));
     set(c, `${arrow(d.diff)} ${num(Math.abs(d.pct))}%`, "c " + tone(d.diff));
+    const o = outside(x); set(e, o ? o.text : "", "e " + (o?.cls ?? "")); e.hidden = !o;
     set(v, "거래량 " + x.bars.at(-1)[5].toLocaleString("ko-KR") + (late ? " · 이전 자료" : ""), "v sub" + (late ? " warn" : ""));
     set(s, last ? `${종류[last.type].표시} ${last.date.slice(5).replace("-", "/")}${last.live ? " 장중" : ""}` : "신호 없음", "s " + (last ? 종류[last.type].cls : "sub"));
     if (fresh?.has(t)) { card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 설정.강조시간_초 * 1000); }
@@ -230,10 +241,10 @@ function drawStatus() {
   set($("conn"), lastError ? "● 연결 오류" : data ? "● 연결됨" : "● 연결 중", lastError ? "warn" : data ? "ok" : "");
   if (data) {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23"}).formatToParts(new Date()).map(q => [q.type, q.value]));
-    const min = +p.hour * 60 + +p.minute, window_ = !["Sat", "Sun"].includes(p.weekday) && min >= 570 && min < 960;
+    const min = +p.hour * 60 + +p.minute, window_ = !["Sat", "Sun"].includes(p.weekday) && min >= 300 && min < 1200;
     const age = Date.now() / 1000 - data.generatedAt, late = age > (window_ ? 설정.장중지연_분 * 60 : 설정.마감후지연_일 * 86400);
-    const open = data.market.open && Date.now() / 1000 < data.market.end;
-    set($("market"), late ? "지연" : open ? "미국장 열림" : "미국장 닫힘", late ? "warn" : "");
+    const now = session();
+    set($("market"), late ? "지연" : {pre: "장전 거래 중", open: "미국장 열림", post: "장후 거래 중", closed: "미국장 닫힘"}[now], late ? "warn" : "");
     if (late) warn.push(`자료가 ${age > 172800 ? Math.floor(age / 86400) + "일" : Math.floor(age / 60) + "분"} 전에 모은 것입니다. 지금 가격과 다를 수 있습니다.`);
     const missing = Object.entries(data.tickers).filter(([, x]) => !x || x.stale).map(([t]) => t);
     if (missing.length) warn.push(`이번에 시세를 받지 못한 종목: ${missing.join(", ")}`);

@@ -68,26 +68,46 @@ def yahoo(symbol, period="2y"):
 
 
 def yahoo_bars(symbol, interval, period):
-    """1분봉(최근 5일)이나 월봉(상장 뒤 전체). 날짜는 미국 동부 시각. 1분보다 짧은 봉은 제공되지 않음"""
+    """1분봉(최근 5일)이나 월봉(상장 뒤 전체). 날짜는 미국 동부 시각. 1분보다 짧은 봉은 제공되지 않음
+    1분봉에는 장전·장후도 들어 있고, 그런 봉은 끝에 1을 붙임 (장전·장후 거래량은 자료가 없어 0으로 옴)"""
     r = json.loads(get(f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
                        f"?{period}&interval={interval}"))["chart"]["result"][0]
     if r["meta"].get("dataGranularity") != interval:
         raise ValueError(f"{interval} 대신 {r['meta'].get('dataGranularity')} 을 받음")
     q, bars, style = r["indicators"]["quote"][0], {}, "%Y-%m-%d %H:%M" if interval == "1m" else "%Y-%m-%d"
+    regular = [p for day in (r["meta"].get("tradingPeriods") or {}).get("regular", [])
+               for p in day] if interval == "1m" else []
     for i, s in enumerate(r["timestamp"]):
         row = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
         if None not in row[:4]:
             day = dt.datetime.fromtimestamp(s, NY).strftime(style)
             bars[day] = [day, *(round(x, 4) for x in row[:4]), int(row[4] or 0)]
+            if regular and not any(p["start"] <= s <= p["end"] for p in regular):
+                bars[day].append(1)
     if not bars:
         raise ValueError("빈 자료")
     return [bars[d] for d in sorted(bars)]
 
 
+def extended(bars):
+    """마지막 1분봉이 장전·장후면 그 가격. 정규장 가격이 마지막이면 None"""
+    b = bars[-1]
+    if len(b) < 7:
+        return None
+    return {"price": b[4], "time": b[0], "kind": "pre" if b[0][11:] < "09:30" else "post"}
+
+
+def drop_unopened(d, today, start):
+    """장이 열리기 전에 오늘 날짜의 일봉이 섞여 오면 버림 (장전 가격을 일봉으로 착각하지 않게)"""
+    if d and NOW < start:
+        d["bars"] = [b for b in d["bars"] if b[0] < today]
+    return d
+
+
 def write_extra(name):
-    """1분봉은 매번, 월봉은 하루 한 번 받음. 받지 못하면 이전에 올린 파일을 그대로 씀"""
-    today = dt.datetime.fromtimestamp(NOW, NY).date().isoformat()
-    for kind, interval, period in (("1m", "1m", "range=5d"), ("1mo", "1mo", f"period1=0&period2={NOW}")):
+    """1분봉은 매번, 월봉은 하루 한 번 받음. 받지 못하면 이전에 올린 파일을 그대로 씀. 장전·장후 가격을 돌려줌"""
+    ext, today = None, dt.datetime.fromtimestamp(NOW, NY).date().isoformat()
+    for kind, interval, period in (("1m", "1m", "range=5d&includePrePost=true"), ("1mo", "1mo", f"period1=0&period2={NOW}")):
         if kind == "1mo" and name in START:     # 합병 전 가격은 쓰지 않으므로 일봉만으로 월봉을 만듦
             write(f"site/hist/{name}.1mo.json", {"day": today, "stale": False, "bars": []})
             continue
@@ -108,6 +128,9 @@ def write_extra(name):
                 old = None
         if old:
             write(f"site/{path}", old)
+            if kind == "1m" and not old["stale"]:
+                ext = extended(old["bars"])
+    return ext
 
 
 def previous():
@@ -219,6 +242,12 @@ def main():
     if not any(got.values()):
         raise SystemExit("시세를 하나도 받지 못했습니다. 화면에는 이전 자료가 그대로 남습니다.")
 
+    ref = next(d for d in [got.get("SPY"), *got.values()] if d)
+    periods = ref["meta"]["currentTradingPeriod"]
+    period, today = periods["regular"], dt.datetime.fromtimestamp(NOW, NY).date().isoformat()
+    for d in got.values():
+        drop_unopened(d, today, period["start"])
+
     out, companies = {}, []
     for t in tickers:
         d = got[t]
@@ -233,10 +262,7 @@ def main():
         if out[t] and out[t]["type"] == "EQUITY":
             companies.append(t)
 
-    ref = next(d for d in [got.get("SPY"), *got.values()] if d)
-    period = ref["meta"]["currentTradingPeriod"]["regular"]
     is_open = period["start"] <= NOW < period["end"]
-    today = dt.datetime.fromtimestamp(NOW, NY).date().isoformat()
     done = [b[0] for b in ref["bars"] if b[0] < today or NOW >= period["end"]][-1]    # 마감된 마지막 거래일
 
     vix = yahoo("^VIX", "1mo")
@@ -246,6 +272,7 @@ def main():
         wide = breadth(done) or wide
     etf = {t: (yield_now(got[t]) if got.get(t) else None) for t in DIVIDEND_ETF}
     data = {"generatedAt": NOW, "market": {"open": is_open, "start": period["start"], "end": period["end"],
+                                           "preStart": periods["pre"]["start"], "postEnd": periods["post"]["end"],
                                            "lastDone": done},
             "tickers": out, "breadth": wide, "etf": etf,
             "vix": {"value": round(vix["bars"][-1][4], 2), "time": vix["meta"]["regularMarketTime"]} if vix else None,
@@ -261,7 +288,9 @@ def main():
     for name, d in [*got.items(), ("KRW", fx)]:
         write_history(name, d)
     with ThreadPoolExecutor(5) as pool:
-        list(pool.map(write_extra, tickers))
+        for t, ext in zip(tickers, pool.map(write_extra, tickers)):
+            if out[t]:
+                out[t]["ext"] = ext
     write("site/data.json", data)
     write("site/status.json", {"generatedAt": NOW})
 
