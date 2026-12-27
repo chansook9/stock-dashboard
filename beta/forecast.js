@@ -22,7 +22,7 @@ const Forecast = (() => {
   }
   function show(t, bars) {
     const same = t === ticker && mine && bars && mine.last === closed(bars).at(-1)?.[0]; ticker = t; if (!same) { mine = bars ? {...pack(t, bars), last: closed(bars).at(-1)?.[0]} : null; cache.clear(); votesCache = {}; focusAt = null; }
-    line = null; if (chart) chart.removeOverlay({groupId: "예측"}); draw(); if (!same) test();
+    unpin(); line = null; if (chart) chart.removeOverlay({groupId: "예측"}); draw(); if (!same) test();
   }
 
   /* ---- 판단 ---- */
@@ -46,7 +46,10 @@ const Forecast = (() => {
     const box = make("span"), k = kind === "day" ? "일봉" : "주봉", a = r?.at[1]; box.append(`${k} `); if (!a) { box.append(state === "done" ? "판단할 자료 없음" : "계산 중"); return box; }
     box.append(make("b", 색[a.call], `${아이콘[a.call]} ${판단[a.call].slice(0, 2)}`), a.p === null ? " · 비슷한 과거 없음" : ` ${kind === "day" ? "20일 뒤" : "4주 뒤"} 오를 확률 ${p0(a.p)} (평소 ${p0(a.base)})`); return box;
   }
+  // 2026-12-27 계산: 신호마다 그때까지의 자료로 20거래일을 예측해 실제와 비교 (2023년 이후)
+  const 예측검증 = [["매도 신호", 766, 81.6, 58.9, 7.9], ["매수 신호", 759, 76.5, 58.9, 8.6]];
   function draw() {
+    if (!$("probPath").rows.length) fill($("probPath"), ["신호", "횟수", "범위 안 (목표 80%)", "방향 적중", "가운데와의 차이"], 예측검증.map(([a, n, c, d, e]) => [{text: a}, {text: n + "번"}, {text: c + "%"}, {text: d + "%"}, {text: `평균 ${e}%p`}]));
     const date = focusDate(), d = judge("day", date), w = judge("week", date), kind = host?.opt.period === "week" ? "week" : "day", r = kind === "week" ? w : d;
     const head = d || w ? make("span", "sub", `${date ? "커서" : "최근 마감"}\n${date ?? d?.day ?? w?.day ?? ""}`) : null; $("verdict").replaceChildren(...[head, chip("day", d), chip("week", w)].filter(Boolean));
     if (!mine) { $("probDate").textContent = "데이터 없음"; for (const k of ["probTable", "probWhy", "probVote", "probTest"]) $(k).replaceChildren(); return; }
@@ -67,7 +70,7 @@ const Forecast = (() => {
   }
   function agreed(kind, dates) {
     if (!mine) return []; const {list} = votes(kind), b = mine[kind].b;
-    return list.map(s => ({...s, at: DrawCore.toIndex(dates, b[s.i][0], kind)})).filter(s => s.at >= 0 && s.at < dates.length).map(s => ({...s, text: () => { const e = make("span"); e.append(make("b", 색[s.type], `${b[s.i][0]} ${s.type === "buy" ? "매수" : "매도"} 신호`), ` ${s.names.join(", ")}: 5봉 안에 ${s.type === "buy" ? "매수" : "매도"} 쪽으로 바뀜. ${past(kind, list, s, s.i)}`); return e; }}));
+    return list.map(s => ({...s, at: DrawCore.toIndex(dates, b[s.i][0], kind)})).filter(s => s.at >= 0 && s.at < dates.length).map(s => ({...s, text: () => { const e = make("div"); e.append(make("b", 색[s.type], `${b[s.i][0]} ${s.type === "buy" ? "매수" : "매도"} 신호`), ` ${s.names.join(", ")}: 5봉 안에 ${s.type === "buy" ? "매수" : "매도"} 쪽으로 바뀜. ${past(kind, list, s, s.i)}`); if (pool[kind].length) e.append(play(kind, s)); return e; }}));
   }
   function cross(s) {
     const e = make("span"), b = mine.day.b, i = Prob.before(b, s.date), list = analyse(ticker, {bars: b}).list.filter(q => q.type === "buy" || q.type === "sell"); e.append(make("b", 색[s.type], `${s.date} ${s.type === "buy" ? "매수" : "매도"} (5·20일선)`), ` ${s.reason}. ${past("day", list, s, i)}`); return e;
@@ -75,21 +78,47 @@ const Forecast = (() => {
 
   /* ---- 커서 위치의 예측선 ---- */
   const room = k => k === "day" ? 21 : k === "week" ? 5 : 0;
-  function path(kind, r) {
-    const a = r.at[1], h = Prob.봉[kind].앞[1]; if (a.n < Prob.기준.최소사례) return null; if (r.path) return r.path; const c0 = mine[kind].b[r.i][4], out = {mid: [], low: [], high: []};
-    for (let k = 1; k <= h; k++) { const g = a.cases.map(([w, j]) => { const b = pool[kind][w].b; return b[j + k][4] / b[j][4]; }).sort((x, y) => x - y); out.mid.push(c0 * Prob.quant(g, .5)); out.low.push(c0 * Prob.quant(g, .1)); out.high.push(c0 * Prob.quant(g, .9)); } return r.path = out;
-  }
+  const scale = (kind, i) => kind === "day" ? mine.day.x.atr[i] : null;      // 변동성 맞춤은 일봉에서만 검증했으므로 일봉에만 씀
+  function path(kind, r) { const a = r.at[1]; if (a.n < Prob.기준.최소사례) return null; return r.path ??= Prob.path(pool[kind], a.cases, mine[kind].b[r.i][4], Prob.봉[kind].앞[1], scale(kind, r.i)); }
   let frame = 0;
   function focus(i) { if (i === focusAt) return; focusAt = i; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { draw(); forecast(); }); }
-  function forecast() {
-    if (!chart) return; const kind = host.opt.period, hide = () => { if (line) { chart.removeOverlay({groupId: "예측"}); line = null; } };
-    if (focusAt === null || !host.opt.fore || !room(kind) || Drawing.active()) return hide(); const r = judge(kind, focusDate()), p = r && path(kind, r); if (!p) return hide();
-    const at = DrawCore.toIndex(host.bars.map(b => b[0]), r.day, kind), pt = (v, k) => ({dataIndex: at + k, value: v}), a = r.at[1];
-    const points = [pt(mine[kind].b[r.i][4], 0), ...p.mid.map((v, k) => pt(v, k + 1)), ...p.high.map((v, k) => pt(v, k + 1)), ...p.low.map((v, k) => pt(v, k + 1))], extendData = {call: a.call, n: p.mid.length, text: `${뜻[kind][1]} 가운데 ${pct((p.mid.at(-1) / points[0].value - 1) * 100)}`};
+  const hide = () => { if (line) { chart.removeOverlay({groupId: "예측"}); line = null; } };
+  function put(kind, i, p, call, name) {     // i번째 봉에서 시작하는 예측선
+    const m = mine[kind].b, at = DrawCore.toIndex(host.bars.map(b => b[0]), m[i][0], kind), pt = (v, k) => ({dataIndex: at + k, value: v});
+    const points = [pt(m[i][4], 0), ...p.mid.map((v, k) => pt(v, k + 1)), ...p.high.map((v, k) => pt(v, k + 1)), ...p.low.map((v, k) => pt(v, k + 1))], extendData = {call, n: p.mid.length, text: `${name} ${pct((p.mid.at(-1) / m[i][4] - 1) * 100)}`};
     if (line === points.length) chart.overrideOverlay({id: "예측선", points, extendData}); else { hide(); chart.createOverlay({name: "예측", id: "예측선", groupId: "예측", paneId: "candle_pane", lock: true, zLevel: -1, points, extendData, onRightClick: e => e.preventDefault?.()}); line = points.length; }
+  }
+  function forecast() {
+    if (!chart || pinned) return; const kind = host.opt.period;
+    if (focusAt === null || !host.opt.fore || !room(kind) || Drawing.active()) return hide(); const r = judge(kind, focusDate()), p = r && path(kind, r); if (!p) return hide();
+    put(kind, r.i, p, r.at[1].call, `${뜻[kind][1]} 가운데`);
+  }
+
+  /* ---- 매수·매도 표시를 눌렀을 때: 같은 신호의 과거로 예측하고, 실제가 어떻게 갔는지 하루씩 따라가며 비교 ---- */
+  let pinned = null, timer = 0;
+  function unpin() { clearInterval(timer); if (!pinned) return; pinned = null; if (chart) { chart.removeOverlay({groupId: "실제"}); hide(); } }
+  function play(kind, s) {
+    unpin(); const {b} = mine[kind], h = Prob.봉[kind].앞[1], u = kind === "week" ? "주" : "거래일", box = make("div", "", ""), cases = Prob.sameSignal(pool[kind], s.type, b[s.i][0], h); box.style.marginTop = "6px";
+    if (cases.length < Prob.기준.최소사례) { box.textContent = `비교할 같은 신호가 ${cases.length}번뿐이라 예측선을 그리지 않습니다.`; return box; }
+    const p = Prob.path(pool[kind], cases, b[s.i][4], h, scale(kind, s.i)), real = b.slice(s.i, s.i + h + 1).map(q => q[4]), n = real.length - 1, me = pinned = {}; put(kind, s.i, p, s.type, "예측");
+    const at = DrawCore.toIndex(host.bars.map(q => q[0]), b[s.i][0], kind), text = make("span"), again = make("button", "small", "다시 보기"), close = make("button", "small", "닫기"), row = make("div", "bar"); row.append(again, close); box.append(text, row);
+    const word = k => { const go = (real[k] / real[0] - 1) * 100, guess = (p.mid[k - 1] / real[0] - 1) * 100, inn = real[k] >= p.low[k - 1] && real[k] <= p.high[k - 1]; return `${k}${u} 뒤: 예측 ${pct(guess)}, 실제 ${pct(go)}, 예측 범위 ${inn ? "안" : "밖"}.`; };
+    const frame_ = k => { if (pinned !== me) return clearInterval(timer); chart.removeOverlay({groupId: "실제"}); chart.createOverlay({name: "실제", id: "실제선", groupId: "실제", paneId: "candle_pane", lock: true, zLevel: 1, extendData: `실제 ${pct((real[k] / real[0] - 1) * 100)}`, points: real.slice(0, k + 1).map((v, j) => ({dataIndex: at + j, value: v})), onRightClick: e => e.preventDefault?.()});
+      text.textContent = `같은 신호 ${cases.length.toLocaleString("ko-KR")}번(19개 종목, 그날까지)으로 그렸습니다. ${word(k)}${k === n ? (n < h ? ` 아직 ${n}${u}만 지났습니다.` : "") + tally(kind, s.type) : ""}`; };
+    const run = () => { clearInterval(timer); if (!n) { text.textContent = `같은 신호 ${cases.length.toLocaleString("ko-KR")}번(19개 종목, 그날까지)으로 그렸습니다. 방금 나온 신호라 비교할 실제 가격이 아직 없습니다.${tally(kind, s.type)}`; again.hidden = true; return; }
+      if (matchMedia("(prefers-reduced-motion:reduce)").matches) return frame_(n); let k = 1; frame_(k); timer = setInterval(() => { if (k >= n) return clearInterval(timer); frame_(++k); }, kind === "week" ? 500 : 160); };
+    again.onclick = run; close.onclick = () => { unpin(); $("sigNote").textContent = "차트의 표시를 누르면 이유와 과거 성적이 나옵니다."; }; run(); return box;
+  }
+  // 이 종목의 같은 신호마다 그때까지의 자료로 예측했을 때, 실제가 범위 안에 든 비율
+  function tally(kind, type) {
+    const key = "맞음" + type, m = mine[kind], h = Prob.봉[kind].앞[1]; if (!m[key]) { let n = 0, inn = 0; for (const s of Prob.signals(m)) { if (s.type !== type || s.i + h >= m.b.length) continue; const c = Prob.sameSignal(pool[kind], type, m.b[s.i][0], h); if (c.length < Prob.기준.최소사례) continue; const p = Prob.path(pool[kind], c, m.b[s.i][4], h, scale(kind, s.i), h), v = m.b[s.i + h][4]; n++; if (v >= p.low[0] && v <= p.high[0]) inn++; } m[key] = {n, inn}; }
+    const {n, inn} = m[key]; return n ? ` 이 종목에서 지금까지 ${n}번 중 ${inn}번(${p0(inn / n * 100)})이 범위 안에서 끝났습니다. 목표는 80%입니다.` : "";
   }
   function register(h) {
     host = h;
+    klinecharts.registerOverlay({name: "실제", totalStep: 99, lock: true, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false, createPointFigures: ({overlay: o, coordinates: c, bounding}) => {
+      const p = host.colors, col = host.opt.theme === "dark" ? "#fbb315" : "#8a5a00", dead = {ignoreEvent: true}, e = c.at(-1); return [{type: "긋기", ...dead, attrs: {coordinates: c}, styles: {color: p.panel, size: 7}}, {type: "긋기", ...dead, attrs: {coordinates: c}, styles: {color: col, size: 4}}, {type: "circle", ...dead, attrs: {x: e.x, y: e.y, r: 6}, styles: {style: "stroke_fill", color: col, borderColor: p.panel, borderSize: 2}},
+        {type: "글상자", ...dead, attrs: {x: e.x + 8, y: Math.min(bounding.height - 4, e.y + 34), text: o.extendData, max: bounding.width}, styles: {color: p.ink, back: p.panel, size: 1, edge: col, bold: true}}]; }});
     klinecharts.registerOverlay({name: "예측", totalStep: 99, lock: true, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false, createPointFigures: ({overlay: o, coordinates: c, bounding}) => {
       const {call, n, text} = o.extendData, p = host.colors, col = call === "buy" ? p.up : call === "sell" ? p.down : p.ink, mid = c.slice(0, n + 1), hi = c.slice(n + 1, 2 * n + 1), lo = c.slice(2 * n + 1), dead = {ignoreEvent: true}; if (lo.length !== n) return [];
       return [{type: "polygon", ...dead, attrs: {coordinates: [c[0], ...hi, ...[...lo].reverse()]}, styles: {style: "fill", color: col + "26"}}, {type: "긋기", ...dead, attrs: {coordinates: mid}, styles: {color: p.panel, size: 7}}, {type: "긋기", ...dead, attrs: {coordinates: mid}, styles: {color: col, size: 4}},
@@ -112,5 +141,5 @@ const Forecast = (() => {
     const win = out.filter(([, r]) => r.net > r.hold).length; $("probTestNote").textContent = one ? `${one.from} ~ ${one.to}. '구매 우세'일 때만 사서 정한 기간 뒤에 판 결과입니다. ${win ? `4가지 중 ${win}가지가 그냥 보유보다 나았습니다.` : "4가지 모두 그냥 보유보다 못했습니다."}` : "검증할 만큼 자료가 쌓이지 않았습니다.";
   }
   $("verdict").onclick = () => { goTab("prob"); $("side").scrollIntoView({block: "nearest", behavior: "smooth"}); };
-  return {register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, get line() { return line; }, get missing() { return missing; }};
+  return {register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, unpin, get pinned() { return !!pinned; }, get line() { return line; }, get missing() { return missing; }};
 })();

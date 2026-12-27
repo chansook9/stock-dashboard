@@ -127,7 +127,7 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
     <p id="drawHint" class="sub" role="status"></p>
     <form id="memoBox" class="bar" hidden><input id="memoText" maxlength="60" aria-label="메모 내용" placeholder="메모 (60자까지)" autocomplete="off"><button class="small">저장</button><button type="button" class="small" id="memoCancel">취소</button></form>
     <div class="bar" id="drawEdit" hidden><b id="drawName"></b><label>색 <input type="color" id="drawColor"></label><label>굵기 <select id="drawWidth"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><button class="small" id="drawText">글 고치기</button><button class="small" id="drawLock">잠금</button><button class="small" id="drawHide">숨기기</button><button class="small" id="drawDel">지우기</button></div>
-    <p id="sigNote" class="sub"></p>
+    <div id="sigNote" class="sub"></div>
     <div id="dataNote" class="sub" style="margin-top:6px">마지막 자료: 확인 중</div>
     <details><summary id="drawCount">그린 것 0개</summary><ul id="drawList"></ul>
       <div class="bar"><button class="small" id="drawExport">파일로 내보내기</button><button class="small" id="drawImport">파일 불러오기</button><input type="file" id="drawFile" accept=".json,application/json" hidden></div>
@@ -146,7 +146,10 @@ button.small{font-size:14px;min-height:38px;padding:5px 10px;white-space:nowrap}
         <h3>내부자 공시</h3><p id="probIns" style="margin:0;font-size:14px"></p>
         <h3>이 종목 검증 (2023년 이후)</h3><div class="scroll"><table id="probTest"></table></div><p class="sub" id="probTestNote"></p>
         <h3>19개 종목 전체 검증</h3><div class="scroll"><table id="probAll"></table></div>
+        <h3>예측선은 실제와 얼마나 비슷했나</h3><div class="scroll"><table id="probPath"></table></div>
+        <p class="sub">선의 방향과 모양은 믿기 어렵습니다. 방향 적중 58.9%는 신호를 보지 않고 평소 평균으로 그린 선과 같은 값입니다. 쓸 만한 것은 <b>범위</b>입니다. 매도 신호 뒤에도 오른 경우가 더 많았습니다.</p>
         <details><summary>계산 방법</summary><ul>
+          <li>일봉 예측선과 범위는 종목마다 다른 흔들림(ATR)에 맞춰 넓히거나 좁힙니다. 그래서 위 표의 가운데 수익과 조금 다를 수 있습니다.</li>
           <li>추세(20·50·200일선, MACD), 과열(RSI, 볼린저밴드), 거래량(20일 평균, OBV), 변동성(ATR)을 각각 점수로 만듭니다.</li>
           <li>관심 종목 19개의 과거에서 네 점수가 비슷했던 날을 찾아, 그 뒤 실제로 오른 비율을 셉니다. 그날까지 결과가 나온 사례만 씁니다.</li>
           <li>비슷한 사례가 30번보다 적거나 평소와 5%p 넘게 다르지 않으면 보류입니다. 구매는 오를 확률이 50%를 넘고 가운데 수익이 비용 0.3%보다 클 때, 판매는 50%보다 낮을 때만 나옵니다.</li>

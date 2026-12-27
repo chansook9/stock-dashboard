@@ -66,6 +66,15 @@ const Prob = (() => {
   }
   // 신호 뒤 h봉 성적 (i 시점까지 결과가 나온 것만)
   function record(b, list, type, h, upto = b.length - 1, from = "") { const r = list.filter(s => s.type === type && s.i + 1 + h <= upto && b[s.i][0] >= from).map(s => (b[s.i + 1 + h][1] / b[s.i + 1][1] - 1) * 100); return {n: r.length, up: r.length ? r.filter(q => q > 0).length / r.length * 100 : null, avg: r.length ? r.reduce((a, q) => a + q, 0) / r.length : null}; }
-  return {기준, 봉, 지표이름, scores, at, before, trade, votes, agree, record, quant};
+  // 같은 신호가 나왔던 과거. day 까지 h봉이 다 지난 사례만
+  const signals = d => d.x.신호 ??= agree(d.b, d.x);
+  function sameSignal(pool, type, day, h) { const out = []; pool.forEach((d, w) => { const end = before(d.b, day) - h; for (const s of signals(d)) if (s.type === type && s.i <= end && d.x.atr[s.i]) out.push([w, s.i]); }); return out; }
+  // 사례들이 간 길을 모아 가운데와 10~90% 범위를 만듦. atr 를 주면 종목마다 다른 흔들림의 크기를 지금 종목에 맞춤
+  function path(pool, cases, start, h, atr = null, only = 0) {
+    const out = {mid: [], low: [], high: []};
+    for (let k = only || 1; k <= h; k++) { const g = cases.map(([w, j]) => { const {b, x} = pool[w]; return Math.log(b[j + k][4] / b[j][4]) * (atr && x.atr[j] ? atr / x.atr[j] : 1); }).sort((a, c) => a - c); out.mid.push(start * Math.exp(quant(g, .5))); out.low.push(start * Math.exp(quant(g, .1))); out.high.push(start * Math.exp(quant(g, .9))); }
+    return out;
+  }
+  return {기준, 봉, 지표이름, scores, at, before, trade, votes, agree, signals, sameSignal, path, record, quant};
 })();
 if (typeof module !== "undefined") module.exports = Prob;

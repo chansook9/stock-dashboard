@@ -139,14 +139,14 @@ const PriceChart = (() => {
   function after(refit) { indicators(); if (refit) fit(); Forecast.show(ticker, daily); marks(); Drawing.show(ticker); head(); note(); table(); }
 
   function marks() {
-    chart.removeOverlay({groupId: "신호"}); $("sigNote").textContent = opt.vote || opt.sig || opt.ins ? opt.period === "day" || opt.period === "week" ? "차트의 표시를 누르면 이유와 과거 성적이 나옵니다." : "신호 표시는 일봉과 주봉에서만 보입니다." : "";
+    chart.removeOverlay({groupId: "신호"}); Forecast.unpin(); $("sigNote").textContent = opt.vote || opt.sig || opt.ins ? opt.period === "day" || opt.period === "week" ? "차트의 표시를 누르면 이유와 과거 성적이 나옵니다." : "신호 표시는 일봉과 주봉에서만 보입니다." : "";
     if (!daily || opt.period !== "day" && opt.period !== "week") return;
     const base = {groupId: "신호", lock: true, onRightClick: e => e.preventDefault?.()}, ds = bars.map(b => b[0]);
     if (opt.vote) { const l = Forecast.agreed(opt.period, ds); if (l.length) chart.createOverlay(l.map(s => ({...base, name: "합의표시", extendData: s.type, points: [{dataIndex: s.at, value: bars[s.at][s.type === "buy" ? 3 : 2]}], onClick: () => $("sigNote").replaceChildren(s.text())}))); }
     if (opt.ins) { const m = new Map(); for (const f of data.insider[ticker]?.filings ?? []) { const i = DrawCore.toIndex(ds, f.date, opt.period); if (i >= 0 && i < ds.length) m.set(i, [...(m.get(i) ?? []), f]); }
-      if (m.size) chart.createOverlay([...m].map(([i, l]) => ({...base, name: "내부자표시", points: [{dataIndex: i, value: bars[i][3]}], onClick: () => { const p = make("span", "", `내부자 공시: ${l.map(f => `${f.date} ${f.count}건`).join(", ")}. 회사 임원이나 대주주의 지분이 바뀌었다는 뜻이며, 샀는지 팔았는지는 원문에서 확인해야 합니다. `); l.forEach(f => { if (f.url?.startsWith("https://www.sec.gov/")) { const a = make("a", "", f.date + " 원문"); a.href = f.url; a.target = "_blank"; a.rel = "noopener"; a.style.color = "inherit"; p.append(a, " "); } }); $("sigNote").replaceChildren(p); }}))); }
+      if (m.size) chart.createOverlay([...m].map(([i, l]) => ({...base, name: "내부자표시", points: [{dataIndex: i, value: bars[i][3]}], onClick: () => { Forecast.unpin(); const p = make("span", "", `내부자 공시: ${l.map(f => `${f.date} ${f.count}건`).join(", ")}. 회사 임원이나 대주주의 지분이 바뀌었다는 뜻이며, 샀는지 팔았는지는 원문에서 확인해야 합니다. `); l.forEach(f => { if (f.url?.startsWith("https://www.sec.gov/")) { const a = make("a", "", f.date + " 원문"); a.href = f.url; a.target = "_blank"; a.rel = "noopener"; a.style.color = "inherit"; p.append(a, " "); } }); $("sigNote").replaceChildren(p); }}))); }
     if (!opt.sig || opt.period === "week") return;
-    chart.createOverlay(analyse(ticker, {bars: daily}).list.filter(s => s.type === "buy" || s.type === "sell").map(s => ({...base, name: "신호표시", extendData: s.type, onClick: () => $("sigNote").replaceChildren(Forecast.cross(s, ds)),
+    chart.createOverlay(analyse(ticker, {bars: daily}).list.filter(s => s.type === "buy" || s.type === "sell").map(s => ({...base, name: "신호표시", extendData: s.type, onClick: () => { Forecast.unpin(); $("sigNote").replaceChildren(Forecast.cross(s, ds)); },
       points: [{timestamp: ms(s.date), value: daily[s.i][s.type === "buy" ? 3 : 2]}]})));
   }
 
@@ -188,14 +188,14 @@ const PriceChart = (() => {
       press($("boll"), opt.boll); press($("sig"), opt.sig); press($("vote"), opt.vote); press($("ins"), opt.ins); press($("fore"), opt.fore); $("theme").value = opt.theme; $("colors").value = opt.colors; save();
     };
     row("periods", Object.keys(봉이름), (b, k) => { b.textContent = 봉이름[k]; b.dataset.period = k; b.onclick = async () => {
-      if (opt.period === k) return; opt.period = k; focus = null; paint(); if (!chart || !ticker) return; const my = ++asked; Drawing.leave(); Forecast.focus(null); message("불러오는 중입니다."); await extra(ticker); if (my !== asked) return;
+      if (opt.period === k) return; opt.period = k; focus = null; paint(); if (!chart || !ticker) return; const my = ++asked; Drawing.leave(); Forecast.unpin(); Forecast.focus(null); message("불러오는 중입니다."); await extra(ticker); if (my !== asked) return;
       prepare(); chart.setPeriod({type: k === "min" ? "minute" : k, span: 1}); chart.resetData(); if (!bars.length) { head(); note(); table(); return empty(); } message(""); after(true); }; });
     row("indis", [5, 20, 50, 200], (b, n) => { b.id = "ma" + n; b.append(make("i", "key"), make("span"), make("span", "val")); b.onclick = () => { opt.ma[n] = !opt.ma[n]; paint(); indicators(); head(); }; });
     row("indis", ["볼린저밴드"], (b, k) => { b.id = "boll"; b.textContent = k; b.onclick = () => { opt.boll = !opt.boll; paint(); indicators(); }; });
     row("indis", Object.keys(아래지표), (b, k) => { b.textContent = k; b.dataset.sub = k; b.onclick = () => {
       if (opt.sub.includes(k)) opt.sub = opt.sub.filter(x => x !== k); else if (opt.sub.length >= 2) { $("limit").textContent = "아래쪽 지표는 2개까지 켤 수 있습니다. 하나를 먼저 꺼주세요."; return; } else opt.sub = [...opt.sub, k];
       $("limit").textContent = ""; paint(); indicators(); }; });
-    for (const [id, name] of [["vote", "지표 3개 신호"], ["ins", "내부자 공시"], ["fore", "예측선"], ["sig", "5·20일선 신호"]]) row("indis", [name], (b, k) => { b.id = id; b.textContent = k; b.onclick = () => { opt[id] = !opt[id]; paint(); if (id === "fore") { Forecast.focus(null); if (chart) fit(); } else if (chart) marks(); }; });
+    for (const [id, name] of [["vote", "지표 3개 신호"], ["ins", "내부자 공시"], ["fore", "예측선"], ["sig", "5·20일선 신호"]]) row("indis", [name], (b, k) => { b.id = id; b.textContent = k; b.onclick = () => { opt[id] = !opt[id]; paint(); if (id === "fore") { Forecast.unpin(); Forecast.focus(null); if (chart) fit(); } else if (chart) marks(); }; });
     const restyle = () => { paint(); chart?.setStyles(styles()); if (chart && daily) { indicators(); marks(); Drawing.show(ticker); } };
     $("theme").onchange = e => { opt.theme = e.target.value; restyle(); }; $("colors").onchange = e => { opt.colors = e.target.value; restyle(); };
     $("zoomIn").onclick = () => chart?.zoomAtCoordinate(1.25); $("zoomOut").onclick = () => chart?.zoomAtCoordinate(.8); $("latest").onclick = () => chart?.scrollToRealTime();
