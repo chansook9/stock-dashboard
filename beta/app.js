@@ -301,9 +301,9 @@ $("pick").onchange = () => pickTicker($("pick").value);
 function pickTicker(t) { selected = t; drawCards(); PriceChart.show(t); if (innerWidth <= 860) $("chartPanel").scrollIntoView({block: "start"}); }
 // 탭: 넓은 화면에서는 오른쪽 칸만, 좁은 화면에서는 아래 전체를 바꿈
 const wide = matchMedia("(min-width: 1181px)");
-let tab = "stocks";
+let tab = "desk";
 function drawTabs() {
-  if (wide.matches && !$("side").querySelector(`[data-tab="${tab}"]`)) tab = "prob";
+  if (wide.matches && !$("side").querySelector(`[data-tab="${tab}"]`)) tab = "desk";
   document.querySelectorAll("[data-tab]").forEach(p => p.classList.toggle("on", p.dataset.tab === tab));
   document.querySelectorAll("#tabs button").forEach(b => { b.setAttribute("aria-selected", b.dataset.go === tab); b.tabIndex = b.dataset.go === tab ? 0 : -1; });
 }
@@ -311,6 +311,6 @@ document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => { tab
 function goTab(k) { tab = k; drawTabs(); }
 $("tabs").onkeydown = e => { const m = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (!m) return; const l = [...document.querySelectorAll("#tabs button")].filter(b => b.offsetParent), i = l.findIndex(b => b.dataset.go === tab), n = l[(i + m + l.length) % l.length]; n.click(); n.focus(); };
 wide.addEventListener("change", drawTabs); drawTabs();
-Mock.init(); PriceChart.init();
+Mock.init(); Desk.init(); PriceChart.init();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
 drawPension(); check(); setInterval(check, 설정.확인주기_초 * 1000);

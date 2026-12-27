@@ -169,5 +169,7 @@ const Forecast = (() => {
   // 모의투자가 쓰는 자료: 마감된 일봉 전체, 그날의 20거래일 예측
   const entry = t => pool.day.find(q => q.t === t) ?? null, bars_ = t => entry(t)?.b ?? null;
   function app(t, day) { const d = entry(t); if (!d) return null; const i = Prob.before(d.b, day); if (i < 0 || !d.x.s[i]) return null; const a = Prob.at(pool.day, d.x.s[i], day, 20); return a.n >= Prob.기준.최소사례 ? {p: a.p, base: a.base} : null; }
-  return {entry, bars: bars_, app, register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, unpin, get pinned() { return !!pinned; }, get line() { return line; }, get missing() { return missing; }};
+  // 마지막 마감 기준 20거래일 확률과 90% 범위 (레드팀 근거)
+  function outlook(t) { const d = entry(t); if (!d) return null; const i = d.b.length - 1, s = d.x.s[i]; if (!s) return null; const at = Prob.at(pool.day, s, d.b[i][0], 20); if (at.n < Prob.기준.최소사례) return null; const p = Prob.path(pool.day, at.cases, 1, 20, d.x.atr[i], 20); return {at, range: {low: (p.low[0] - 1) * 100, high: (p.high[0] - 1) * 100}}; }
+  return {entry, bars: bars_, app, outlook, register, ready, load: load_, show, focus, room, agreed, cross, judge, get state() { return state; }, unpin, get pinned() { return !!pinned; }, get line() { return line; }, get missing() { return missing; }};
 })();

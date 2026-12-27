@@ -141,7 +141,7 @@ const PriceChart = (() => {
     if (same && push && was.at(-1)[0] === bars[was.length - 1][0]) for (const b of bars.slice(was.length - 1)) push(toK(b)); else { chart.resetData(); fit(); }
     after(false);
   }
-  function after(refit) { indicators(); if (refit) fit(); Forecast.show(ticker, daily); marks(); Drawing.show(CUT ? "재생." + ticker : ticker); head(); note(); table(); Mock.preview(); }
+  function after(refit) { indicators(); if (refit) fit(); Forecast.show(ticker, daily); marks(); Drawing.show(CUT ? "재생." + ticker : ticker); head(); note(); table(); Mock.preview(); Desk.draw(); }
 
   function marks() {
     Mock.marks(); chart.removeOverlay({groupId: "신호"}); Forecast.unpin(); $("sigNote").textContent = opt.vote || opt.sig || opt.ins ? opt.period === "day" || opt.period === "week" ? "차트의 표시를 누르면 이유와 과거 성적이 나옵니다." : "신호 표시는 일봉과 주봉에서만 보입니다." : "";
