@@ -44,7 +44,7 @@ const Forecast = (() => {
   /* ---- 화면 ---- */
   function chip(kind, r) {
     const box = make("span"), k = kind === "day" ? "일봉" : "주봉", a = r?.at[1]; box.append(`${k} `); if (!a) { box.append(state === "done" ? "판단할 자료 없음" : "계산 중"); return box; }
-    box.append(make("b", 색[a.call], `${아이콘[a.call]} ${판단[a.call].slice(0, 2)}`), a.p === null ? " · 비슷한 과거 없음" : ` ${뜻[kind][1]} 오를 확률 ${p0(a.p)} (평소 ${p0(a.base)})`); return box;
+    box.append(make("b", 색[a.call], `${아이콘[a.call]} ${판단[a.call].slice(0, 2)}`), a.p === null ? " · 비슷한 과거 없음" : ` ${kind === "day" ? "20일 뒤" : "4주 뒤"} 오를 확률 ${p0(a.p)} (평소 ${p0(a.base)})`); return box;
   }
   function draw() {
     const date = focusDate(), d = judge("day", date), w = judge("week", date), kind = host?.opt.period === "week" ? "week" : "day", r = kind === "week" ? w : d;
