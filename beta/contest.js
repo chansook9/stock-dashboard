@@ -3,7 +3,7 @@
    봉 형식: [날짜, 시가, 고가, 저가, 종가, 거래량] */
 const Contest = (() => {
   const 기본 = {fee: .1, fxc: .1, slip: .05, fx: null};                         // 퍼센트. 모두 예시 값
-  const 원칙 = {위험: 2, 중단: 10, 손절폭: 10, 목표: [20, 30], 기한: 60, 추격일: 5, 추격: 10, 횟수: 30, 날수: 90};
+  const 원칙 = {위험: 2, 중단: 10, 손절폭: 10, 목표: [20, 30], 기한: 60, 추격일: 5, 추격: 10, 횟수: 30, 날수: 90, 운: 10};
   const cut4 = q => Math.floor(q * 1e4 + 1e-6) / 1e4;
   const before = (b, day) => { let lo = -1, hi = b.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (b[m][0] <= day) lo = m; else hi = m - 1; } return lo; };   // day 이하인 마지막 봉
   // 그날 거래에는 전날까지의 환율을 씀 (그날 환율은 아직 모르므로)
@@ -72,10 +72,26 @@ const Contest = (() => {
     for (const o of orders) { if (!o.guess) continue; const b = hist[o.t] ?? [], i = before(b, o.refDay ?? o.day), up = i >= 0 && b[i + h] && b[i + h][0] <= end ? b[i + h][4] > b[i][4] : null; if (up === null) { r.wait++; continue; } r.n++; if (o.guess !== "unsure") { r.meN++; if ((o.guess === "up") === up) r.me++; } if (o.app?.p != null) { r.appN++; if ((o.app.p > 50) === up) r.app++; } }
     return r;
   }
+  // 운과 비교: 내가 산 날마다 같은 손절·목표 폭과 기한으로 종목만 무작위로 골랐다면 어땠나. 아직 안 판 것은 지금 가격으로 셈
+  function entries({fills, orders, cycles, hold}) {
+    const own = [...cycles, ...hold], seen = new Set(), out = [];
+    for (const f of fills) { if (f.side !== "buy") continue; const h = own.find(q => q.t === f.t && q.from <= f.day && (!q.to || f.day <= q.to)), k = h && h.t + h.from; if (!h || seen.has(k)) continue; seen.add(k); const o = orders.find(q => q.id === f.id); out.push({t: f.t, from: f.day, ret: h.ret, stop: o?.stop ? o.stop / f.px : null, target: o?.target ? o.target / f.px : null, days: o?.days ?? null}); }
+    return out;
+  }
+  function other(e, t, {hist, krw, cfg, end}) {
+    const b = hist[t] ?? [], i = before(b, e.from); if (i < 1 || b[i][0] !== e.from) return null; const day = b[i - 1][0], px = b[i][1];
+    const r = run({orders: [{id: "x", day, t, side: "buy", type: "market", krw: 1e6, stop: e.stop && px * e.stop, target: e.target && px * e.target, days: e.days}], start: day, end, capital: 1e8, cfg, hist: {[t]: b.slice(i - 1)}, krw}); return (r.cycles[0] ?? r.hold[0])?.ret ?? null;
+  }
+  // list: [{e, alt: {종목: 수익률}}]. 같은 종목을 여러 번 샀으면 무작위 쪽도 한 종목을 여러 번 삼
+  function luck(list, names, n = 2000) {
+    if (!list.length) return null; let s = 7, hit = 0, sum = 0; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, avg = l => l.reduce((a, v) => a + v, 0) / l.length, me = avg(list.map(q => q.e.ret)), mine = [...new Set(list.map(q => q.e.t))]; let m = 0;
+    for (let k = 0; k < n; k++) { const pick = [...names]; for (let i = 0; i < Math.min(mine.length, pick.length); i++) { const j = i + Math.floor(rnd() * (pick.length - i)); [pick[i], pick[j]] = [pick[j], pick[i]]; } const l = list.map(q => q.alt[pick[mine.indexOf(q.e.t) % pick.length]]).filter(v => v != null); if (!l.length) continue; const v = avg(l); m++; sum += v; if (v >= me) hit++; }
+    return m ? {n: list.length, me, avg: sum / m, p: (hit + 1) / (m + 1) * 100} : null;
+  }
   // 순위표의 다른 참가자가 낼 주문
   const holdOrders = (t, day) => [{id: "h", day, t, side: "buy", type: "market"}];
   const botOrders = (list, b, t, start, end) => list.filter(s => b[s.i][0] >= start && b[s.i][0] <= end).map(s => ({id: "b" + s.i, day: b[s.i][0], t, side: s.type, type: "market", all: s.type === "sell"}));
   const addMonths = (d, n) => { const q = new Date(d + "T00:00:00Z"), k = q.getUTCDate(); q.setUTCDate(1); q.setUTCMonth(q.getUTCMonth() + n); q.setUTCDate(Math.min(k, new Date(Date.UTC(q.getUTCFullYear(), q.getUTCMonth() + 1, 0)).getUTCDate())); return q.toISOString().slice(0, 10); };
-  return {기본, 원칙, before, rate, run, check, most, halted, guesses, holdOrders, botOrders, addMonths};
+  return {기본, 원칙, before, rate, run, check, most, halted, guesses, entries, other, luck, holdOrders, botOrders, addMonths};
 })();
 if (typeof module !== "undefined") module.exports = Contest;
